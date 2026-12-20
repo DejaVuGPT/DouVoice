@@ -10,6 +10,16 @@ class PolishCall(private val timing: RunTiming? = null) {
     var mode = "均衡"
     private val active = AtomicReference<HttpURLConnection?>()
     private val closed = AtomicBoolean()
+    private val children = java.util.concurrent.ConcurrentHashMap.newKeySet<PolishCall>()
+    fun child(): PolishCall {
+        checkOpen()
+        val child = PolishCall(timing).also { it.mode = mode }
+        children.add(child)
+        try { checkOpen() } catch (e: IOException) { children.remove(child); child.cancel(); throw e }
+        return child
+    }
+    fun remove(child: PolishCall) { children.remove(child); child.cancel() }
+    fun cancelChildren() { for (child in children) remove(child) }
     fun checkOpen() {
         if (closed.get() || Thread.currentThread().isInterrupted) throw InterruptedIOException()
     }
@@ -20,6 +30,7 @@ class PolishCall(private val timing: RunTiming? = null) {
     fun detach(c: HttpURLConnection) { active.compareAndSet(c,null) }
     fun cancel() {
         closed.set(true)
+        cancelChildren()
         val c = active.getAndSet(null) ?: return
         // Android's disconnect can block. Never wait on the UI thread.
         disconnects.execute { runCatching { c.disconnect() } }

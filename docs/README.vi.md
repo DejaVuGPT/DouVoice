@@ -4,11 +4,25 @@
 
 [Tải APK cộng đồng (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Nhật ký thay đổi (tiếng Trung)](../CHANGELOG.md)
 
-## [0.1.48](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.48)
+<!-- douvoice-v055:start -->
+## Có gì mới trong 0.1.55
 
-Chọn một APK. Cả hai có ba chế độ chỉnh văn bản, xử lý cục bộ một số câu ngắn, thử lại khi có mạng và kiểm tra bản nháp. Plus có OCR ngoại tuyến trên Android 14+ ARM64.
+- **Ứng dụng không còn tự dừng lượt đọc theo một mốc thời lượng cố định.** Bạn tự kết thúc hoặc hủy. Thiết bị, hệ điều hành, bộ nhớ, mạng và dịch vụ nhận dạng vẫn có thể đặt giới hạn. Lượt đọc dài có thể dùng tệp tạm riêng của ứng dụng trong phiên hiện tại, không được tự động thêm vào danh sách bản ghi đã lưu.
+- **Ứng dụng không còn đặt thời hạn tổng cố định cho bước chỉnh bằng AI.** Bạn có thể hủy khi đang đợi. Lỗi kết nối, giới hạn dịch vụ, phản hồi bị cắt và hết thời gian chờ từ nhà cung cấp vẫn có thể xảy ra.
+- **Nếu bước chỉnh bằng AI thất bại, ứng dụng không tự chèn bản chép lời chưa chỉnh.** Ứng dụng thông báo lỗi. Việc chủ động tắt bước chỉnh để lấy bản chép lời trực tiếp là lựa chọn riêng.
+- Nhập liệu bằng giọng nói và bàn phím giọng nói dùng chung mục **Chế độ chỉnh lời**. Khi chỉnh, ứng dụng bỏ lời tục và từ đệm thừa nhưng giữ thái độ, điểm nhấn, phần tự sửa và ý chính. Khi chia đoạn dài, ứng dụng cố gắng giữ phần tự sửa và điều kiện đi kèm trong cùng một đoạn.
+- Chỉ khi bạn chọn kiểm tra cập nhật, ứng dụng mới tra cứu [GitHub Releases](https://github.com/DejaVuGPT/DouVoice/releases); không tự tải xuống hay cài đặt.
 
-**Bản Tiêu chuẩn** giữ tính năng nhập giọng nói, chỉnh văn bản bằng AI và ghi âm cục bộ. Bản này không kèm thư viện OCR và không có quyền chụp cửa sổ. **Bản Plus** có chức năng chạm đúp để lấy chữ trên thiết bị ARM64 chạy Android 14 trở lên. [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) nhận dạng chữ Trung và Anh ngay trên máy, có thể xác định khối chữ, dòng và vị trí. DouVoice chỉ hiện chữ để xem và sao chép, không dịch hay chỉnh sửa. Ứng dụng không lưu hoặc tải ảnh chụp lên mạng. Google có thể nhận số liệu sử dụng và hiệu năng theo [điều khoản và quyền riêng tư](https://developers.google.com/ml-kit/terms). Thời gian chờ chỉnh văn bản không còn phụ thuộc vào độ dài bản ghi.
+[Thay đổi từ 0.1.48 đến 0.1.55 (tiếng Trung)](../CHANGELOG.md)
+<!-- douvoice-v055:end -->
+
+## Bản Tiêu chuẩn và Plus
+
+**Bản cộng đồng Kotlin 0.1.55** có Tiêu chuẩn và Plus. Bản Tiêu chuẩn dùng để nghe viết và ghi âm cục bộ; Plus thêm OCR khi chạm hai lần để chụp màn hình trên Android 14 trở lên (ARM64). Chọn một bản. Xem các bản tải được tại [Releases](https://github.com/DejaVuGPT/DouVoice/releases).
+
+
+
+**Bản Tiêu chuẩn** giữ tính năng nhập giọng nói, chỉnh văn bản bằng AI và ghi âm cục bộ. Bản này không kèm thư viện OCR và không có quyền chụp cửa sổ. **Bản Plus** thêm chức năng chạm đúp để lấy chữ trên thiết bị ARM64 chạy Android 14 trở lên. [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) nhận dạng chữ Trung và Anh ngay trên máy, có thể xác định khối chữ, dòng và vị trí. DouVoice chỉ hiện chữ để xem và sao chép, không dịch hay chỉnh sửa. Ứng dụng không lưu hoặc tải ảnh chụp lên mạng. Google có thể nhận số liệu sử dụng và hiệu năng theo [điều khoản và quyền riêng tư](https://developers.google.com/ml-kit/terms). Thời gian chờ chỉnh văn bản không còn phụ thuộc vào độ dài bản ghi.
 
 **DouVoice là phương thức nhập liệu bằng giọng nói dùng AI trên Android.** Lập trình viên có thể đọc báo cáo lỗi, các bước kiểm thử và ghi chú kỹ thuật thay vì gõ trên điện thoại. Ứng dụng cũng hữu ích cho ghi chú và trò chuyện hằng ngày.
 

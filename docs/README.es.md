@@ -4,9 +4,23 @@
 
 [Descargar el APK de la comunidad (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Registro de cambios (chino)](../CHANGELOG.md)
 
-## [0.1.48](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.48)
+<!-- douvoice-v055:start -->
+## Novedades de la versión 0.1.55
 
-Instala un solo APK. Ambos ofrecen tres modos de edición, respuestas breves procesadas localmente, reintento al reconectar y verificación del borrador. Plus añade OCR local en Android 14+ ARM64.
+- **La aplicación ya no detiene el dictado al llegar a una duración fija.** Puedes detenerlo o cancelarlo. Se mantienen los límites del dispositivo, el sistema, el almacenamiento, la red y el servicio de transcripción. Los dictados largos pueden usar archivos temporales privados de la aplicación para la sesión en curso, sin añadirse a las grabaciones guardadas.
+- **La aplicación ya no fija un plazo total para la revisión con IA.** Puedes cancelar mientras esperas. Siguen siendo posibles los errores de conexión, los límites del servicio, las respuestas incompletas y los tiempos de espera del proveedor.
+- **Si falla la revisión con IA, no se inserta automáticamente la transcripción sin revisar.** La aplicación avisa del fallo. Desactivar la revisión para usar el texto directo es una decisión distinta.
+- El dictado y el teclado de voz comparten el ajuste **Modo de revisión**. La revisión elimina palabrotas y muletillas innecesarias sin perder la actitud, el énfasis, las rectificaciones ni el sentido. Al dividir textos largos, se procura mantener juntas las correcciones y sus condiciones.
+- La búsqueda de actualizaciones consulta [GitHub Releases](https://github.com/DejaVuGPT/DouVoice/releases) solo cuando la solicitas, sin descargar ni instalar nada automáticamente.
+
+[Cambios de la 0.1.48 a la 0.1.55 (en chino)](../CHANGELOG.md)
+<!-- douvoice-v055:end -->
+
+## Versiones estándar y Plus
+
+**La versión comunitaria 0.1.55 de Kotlin** comprende Estándar y Plus. Estándar es para dictado y grabación local; Plus añade OCR de capturas con doble toque en Android 14 o posterior (ARM64). Elige una sola variante. Consulta [Releases](https://github.com/DejaVuGPT/DouVoice/releases) para ver las descargas disponibles.
+
+
 
 **La versión estándar** conserva el dictado, la revisión con IA y la grabación local, sin biblioteca OCR ni permiso para capturar ventanas. **Plus** añade la extracción de texto con un toque doble en móviles ARM64 con Android 14 o posterior. Incluye [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) para reconocer texto en chino e inglés sin conexión. La biblioteca detecta bloques, líneas y posiciones; DouVoice muestra texto para copiar, sin traducir ni reescribir. DouVoice no guarda ni sube la captura. Google puede recibir métricas de uso y rendimiento, según sus [condiciones y privacidad](https://developers.google.com/ml-kit/terms). La espera de la revisión ya no depende de cuánto dure la grabación.
 

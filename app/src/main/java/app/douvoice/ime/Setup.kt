@@ -246,6 +246,35 @@ class Setup : Activity() {
         button("语音转写与润色") { openPanel("api") }
         button("专用词库") { openPanel("terms") }
         permissions = button("权限管理") { openPanel("check") }
+        card(); label("版本更新", 18, true)
+        updatePanel()
+    }
+
+    private fun updatePanel() {
+        val version = BuildConfig.VERSION_NAME
+        val plus = BuildConfig.FLAVOR == "ocr"
+        val status = label("手动查询 GitHub Releases。不自动下载或安装。", 12, false)
+        var checking = false
+        button("检查更新") {
+            if (checking) return@button
+            checking = true
+            status.text = "正在检查…"
+            Thread({
+                val result = runCatching { ReleaseUpdates.check(version,plus) }
+                runOnUiThread {
+                    checking = false
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    status.text = result.fold({ found ->
+                        if (found == null) "已是当前渠道最新版本（$version）。" else "发现新版本 $found，可打开 GitHub Releases 选择安装包。"
+                    }, { "暂时无法连接 GitHub，或已达到请求上限。请稍后重试。" })
+                }
+            },"release-check").start()
+        }
+        button("打开 GitHub Releases ↗") {
+            val uri = Uri.parse(ReleaseUpdates.PAGE)
+            try { startActivity(Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)) }
+            catch (_: ActivityNotFoundException) { toast("找不到可打开链接的浏览器") }
+        }
     }
 
     private fun header(title: String) {
@@ -615,24 +644,27 @@ class Setup : Activity() {
     private fun apiPanel(p: SharedPreferences) {
         card()
         val clean = toggle("AI 润色", p.getBoolean("clean", false))
-        label("打开开关可测试润色模型，测试不会保存设置。", 12, false)
+        label("中文由 AI 整理；润色未完成不会自动填入。悬浮球和备用键盘只在已确认的同一输入会话，给短句带上近期最多两条整理稿作纠词参考。", 12, false)
         val polishGroup = vertical()
         box.addView(polishGroup); box = polishGroup
         val picker = Picker(p)
         var prefsByModel = p.getString(PolishReasoning.PREF, "{}") ?: "{}"
         var mode = Flow.mode(p.getString(Flow.PREF, "均衡"))
-        val modeButton = button("润色模式    " + mode) {}
+        fun modeName(value: String) = when (value) {
+            "极速" -> "轻度整理"; "深度" -> "深度整理"; else -> "语义整理"
+        }
+        val modeButton = button("润色模式    " + modeName(mode)) {}
         modeButton.setOnClickListener {
             AlertDialog.Builder(this).setTitle("润色模式")
-                .setSingleChoiceItems(arrayOf("极速 · 轻量纠错去重", "均衡 · 保留口吻，整理语义", "深度 · 长口述分段整理"), Flow.modes.indexOf(mode)) { dlg, i ->
+                .setSingleChoiceItems(arrayOf("轻度整理 · 保留句式，纠错去重", "语义整理 · 理顺改口与补充", "深度整理 · 按事项整理长口述"), Flow.modes.indexOf(mode)) { dlg, i ->
                     mode = Flow.modes[i]
-                    modeButton.text = "润色模式    " + mode
+                    modeButton.text = "润色模式    " + modeName(mode)
                     dlg.dismiss()
                 }.show()
         }
         val reasoning = button("") {}
         label("仅显示已确认的模型原生档位。按模型保存，点「确认」后应用到听写。", 12, false)
-        label("测速只发送内置测试文字，不发送草稿或词表，服务商可能计费。", 12, false)
+        label("润色模式对中文和非中文生效；推理档由模型支持情况决定。测速只发送内置测试文字，不发送草稿或词表。", 12, false)
         val polishSpeed = SpeedControl("测试润色模型速度") {}
         picker.speed = polishSpeed
         fun renderReasoning() {

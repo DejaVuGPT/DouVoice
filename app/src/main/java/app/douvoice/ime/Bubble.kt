@@ -38,6 +38,24 @@ class Bubble : AccessibilityService() {
     private var params: WindowManager.LayoutParams? = null
     private var dot: ImageButton? = null
     private var origin: AccessibilityNodeInfo? = null
+    private val recentChinese = EchoRecent()
+    private var recentOrigin: String? = null
+    private var recentEpoch = 0L
+    private var startEpoch = -1L
+    private fun clearChineseScope() { recentEpoch++; recentChinese.clear() }
+    private fun stableChineseKey(token: Int): String? {
+        if (recentOrigin == null || startEpoch != recentEpoch || !matches(token) || locked() ||
+            activeWindow() != originalWindow) return null
+        val e = editor() ?: return null
+        val node = focusedIn(originalWindow)
+        val same = node != null && node == origin && textNode(node) && !privateNode(node) &&
+            e.fieldId == originalField && e.packageName == originalPackage &&
+            hook?.session == originalSession && hook?.compA == -1
+        release(node)
+        return recentOrigin.takeIf { same }
+    }
+    internal fun chineseReference(token: Int) = recentChinese.read(stableChineseKey(token),RunTiming.now())
+    internal fun keepChinese(token: Int, text: String) = recentChinese.remember(stableChineseKey(token),RunTiming.now(),text)
     private var originalPackage: String? = null
     private var originalWindow = 0
     private var originalField = 0
@@ -94,16 +112,19 @@ class Bubble : AccessibilityService() {
 
         override fun onStartInput(e: EditorInfo, restarting: Boolean) {
             super.onStartInput(e, restarting)
+            clearChineseScope()
             session++
             a = e.initialSelStart
             b = e.initialSelEnd
             compA = -1
             compB = -1
+            wakeInsert()
             schedule()
         }
 
         override fun onFinishInput() {
             super.onFinishInput()
+            clearChineseScope()
             session++
             a = -1
             b = -1
@@ -132,7 +153,37 @@ class Bubble : AccessibilityService() {
         h.postDelayed(::schedule, 300)
     }
 
-    override fun onAccessibilityEvent(e: AccessibilityEvent?) { schedule() }
+    private var waiting: Runnable? = null
+    private val editorWait = EditorWait()
+    private fun wakeInsert() {
+        val task = waiting ?: return
+        if (!editorWait.wake(SystemClock.uptimeMillis())) return
+        h.removeCallbacks(task)
+        h.post(task)
+    }
+
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) {
+        if (e != null && e.packageName?.toString() != packageName &&
+            (e.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+             e.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED)) clearChineseScope()
+        if (e != null && (e.eventType == AccessibilityEvent.TYPE_WINDOWS_CHANGED || e.windowId == originalWindow)) wakeInsert()
+        schedule()
+    }
+
+    // The event and timer share one pending callback. Early events do not consume the retry budget.
+    private fun awaitEditor(delay: Long, again: (Int) -> Unit) {
+        val ticket = editorWait.arm(SystemClock.uptimeMillis(), delay)
+        val work = object : Runnable {
+            override fun run() {
+                if (waiting !== this) return
+                waiting = null
+                val tick = editorWait.claim(ticket, SystemClock.uptimeMillis())
+                if (tick >= 0) again(tick)
+            }
+        }
+        waiting = work
+        h.postDelayed(work, editorWait.remaining(SystemClock.uptimeMillis()))
+    }
 
     fun schedule() {
         if (!queued) {
@@ -630,31 +681,67 @@ class Bubble : AccessibilityService() {
         val token = ++seq
         busy = true
         captureReady = false
-        h.postDelayed({
-            if (matches(token) && !captureReady) {
-                VoiceJournal.add(this, task, true, CAPTURE, CARD_NOT_OPEN, 0)
-                RunTiming(this, task, true, startedAt).finish(CARD_NOT_OPEN)
-                cancel()
-                schedule()
-                toast("录音卡片未打开，请再点一下")
-            }
-        }, 2200)
         val a = params
         val y = a?.y ?: dp(150)
         val x = a?.x ?: dp(10)
         val diameter = a?.width ?: dp(54)
-        hide()
         val search = target && e != null && (e.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH
+        startEpoch = recentEpoch
+        recentOrigin = if (target && originalTextEditor && !search && originalField > 0 && originalSession >= 0)
+            "$recentEpoch:$originalWindow:$originalPackage:$originalField:$originalSession" else null
+        val request = Intent(this, BubbleCapture::class.java).putExtra("task", task).putExtra("startedAt", startedAt)
+            .putExtra("token", token).putExtra("bubbleSize", diameter).putExtra("y", y).putExtra("x", x)
+            .putExtra("style", PolishPlan.style(originalPackage, search)).putExtra("search", search)
         try {
-            startActivity(Intent(this, BubbleCapture::class.java).putExtra("task", task).putExtra("startedAt", startedAt)
-                .putExtra("token", token).putExtra("bubbleSize", diameter).putExtra("y", y).putExtra("x", x)
-                .putExtra("style", PolishPlan.style(originalPackage, search)).putExtra("search", search)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
+            val card = CaptureCard(this, request)
+            activeCard = card
+            card.open()
+            if (activeCard === card && canRecordHere()) {
+                // Keep the bubble in place until its replacement window has been attached.
+                hide()
+                card.beginAudio()
+                h.post(checkCard)
+            } else card.finish()
         } catch (_: RuntimeException) {
-            VoiceJournal.add(this, task, true, CAPTURE, CARD_NOT_OPEN, 0)
-            RunTiming(this, task, true, startedAt).finish(CARD_NOT_OPEN)
-            cancel()
-            schedule()
+            val card = activeCard
+            if (card != null) card.foregroundFallback() else launchVisible(request, token)
+        }
+    }
+
+    private var activeCard: CaptureCard? = null
+    internal fun canRecordHere() = !locked() && getSystemService(PowerManager::class.java)?.isInteractive == true &&
+        activeWindow() == originalWindow
+    private val checkCard = object : Runnable {
+        override fun run() {
+            val card = activeCard ?: return
+            if (locked() || getSystemService(PowerManager::class.java)?.isInteractive != true) {
+                card.finish()
+                return
+            }
+            h.postDelayed(this, 400)
+        }
+    }
+    internal fun detachCapture(card: CaptureCard) {
+        if (activeCard === card) {
+            activeCard = null
+            h.removeCallbacks(checkCard)
+        }
+    }
+    internal fun launchVisible(request: Intent, token: Int) {
+        if (!matches(token) || !canRecordHere()) { aborted(token); return }
+        try {
+            hide()
+            captureReady = false
+            h.postDelayed({
+                if (matches(token) && !captureReady) {
+                    VoiceJournal.add(this, request.getLongExtra("task", 0), true, CAPTURE, CARD_NOT_OPEN, 0)
+                    aborted(token)
+                    toast("系统未打开录音卡片")
+                }
+            }, 2200)
+            startActivity(request.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+        } catch (_: RuntimeException) {
+            aborted(token)
             toast("系统不允许打开录音卡片")
         }
     }
@@ -664,8 +751,12 @@ class Bubble : AccessibilityService() {
     fun matches(token: Int) = busy && seq == token && Setup.prefs(this).getBoolean("bubble", true)
 
     private fun cancel() {
+        waiting?.let { h.removeCallbacks(it) }
+        waiting = null
+        editorWait.clear()
         ++seq
         busy = false
+        activeCard?.finish()
         release(origin)
         origin = null
         originalPackage = null
@@ -680,8 +771,9 @@ class Bubble : AccessibilityService() {
 
     @JvmName("deliver")
     internal fun deliver(token: Int, value: String, task: Long, timing: RunTiming) {
-        timing.insert = RunTiming.now()
-        if (matches(token)) h.postDelayed({ insert(token, value, 0, task, timing) }, 40)
+        if (timing.insert < 0) timing.insert = RunTiming.now()
+        editorWait.clear()
+        if (matches(token)) h.post { insert(token, value, 0, task, timing) }
         else finishInsert(timing, TARGET_CHANGED, 0)
     }
 
@@ -707,7 +799,7 @@ class Bubble : AccessibilityService() {
         val card = !sameWindow && ownWindow(foreground)
         val pkg = originalPackage
         if (pkg != null && BubbleRules.waitForWindow(originalWindow, foreground, card, attempt)) {
-            h.postDelayed({ insert(token, value, attempt + 1, task, timing, editorTry) }, 100)
+            awaitEditor(100) { tick -> insert(token, value, attempt + tick, task, timing, editorTry) }
             return
         }
         var n = if (sameWindow) focusedIn(foreground) else null
@@ -735,7 +827,7 @@ class Bubble : AccessibilityService() {
                     focusAccepted = first.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS.id)
                     if (focusAccepted) {
                         release(n)
-                        h.postDelayed({ insert(token, value, attempt + 1, task, timing, editorTry+1) }, 150)
+                        awaitEditor(150) { tick -> insert(token, value, attempt + tick, task, timing, editorTry + tick) }
                         return
                     }
                 }
@@ -768,6 +860,7 @@ class Bubble : AccessibilityService() {
             }
         }
         val sameSession = input != null && input.session == originalSession
+        val writeStart = RunTiming.now()
         val preferredConnection = if (BubbleRules.prioritizeLongWeChatIme(pkg, value, sameEditor, sameSession, canSet, true))
             input?.currentInputConnection else null
         if (preferredConnection != null) {
@@ -796,8 +889,13 @@ class Bubble : AccessibilityService() {
         val conflict = changedDraft || otherEditor || privateNode(n) || (e != null && e.packageName != pkg)
         if (!sent && !dispatched && pkg != null && BubbleRules.waitForEditor(sameWindow, conflict, editorTry, attempt)) {
             release(n)
-            h.postDelayed({ insert(token, value, attempt + 1, task, timing, editorTry+1) }, 100)
+            awaitEditor(100) { tick -> insert(token, value, attempt + tick, task, timing, editorTry + tick) }
             return
+        }
+        if (sent || dispatched) {
+            val end = RunTiming.now()
+            VoiceJournal.add(this, task, true, RESTORE, COMPLETED, 0, maxOf(0L, writeStart - timing.insert))
+            VoiceJournal.add(this, task, true, WRITE, if (sent) WRITE_REQUESTED else INPUT_REJECTED, 0, maxOf(0L, end - writeStart))
         }
         if (sent) {
             if (sameNode && n != null && pkg != null && (originalEmpty || draftLength >= 0 && selA >= 0 && selB >= 0)) {

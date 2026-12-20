@@ -27,8 +27,11 @@ internal class PolishResult(
 
   fun process(raw: String, enabled: Boolean, configured: Boolean, vocabulary: String, mode: String, edit: Editor): PolishResult {
    if (!enabled) return PolishResult(raw, "润色未开启 · 转写原文", VoiceJournal.Reason.POLISH_OFF, 0)
-   val local = SpeechClean.clean(raw).ifEmpty { raw }
-   if (Flow.local(raw, vocabulary, mode))
+   return prepared(raw, SpeechClean.clean(raw).ifEmpty { raw }, configured, vocabulary, mode, edit)
+  }
+
+  fun prepared(raw: String, local: String, configured: Boolean, vocabulary: String, mode: String, edit: Editor): PolishResult {
+   if (Flow.local(local, vocabulary, mode))
     return PolishResult(local, "本地整理完成 · 常用短句", VoiceJournal.Reason.SHORT_REPLY, 0)
    if (!configured)
     return PolishResult(local, "本地整理完成 · AI 配置不完整", VoiceJournal.Reason.POLISH_SETTINGS, 0)

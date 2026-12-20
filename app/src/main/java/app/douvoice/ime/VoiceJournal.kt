@@ -11,12 +11,12 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 object VoiceJournal {
-    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT }
+    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT, RESTORE, WRITE }
     enum class Reason {
-        CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
+        OVERLAY_CARD, VISIBLE_CARD, CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
         ASR_OFFLINE_ERROR, ASR_FAILED, EMPTY_TRANSCRIPT, TIMEOUT, NETWORK, RECONNECTING, RETRY_EXPIRED,
         COMPLETED, POLISH_APPLIED, RETRY_ASR, RETRY_POLISH, POLISH_OFF, SHORT_REPLY, POLISH_SETTINGS,
-        POLISH_UNCHANGED, EMPTY_RESPONSE, AUTH, NOT_FOUND, LIMIT, HTTP, RESPONSE, GUARDED_NUMBER,
+        POLISH_UNCHANGED, POLISH_UNCHANGED_ROUGH, EMPTY_RESPONSE, AUTH, NOT_FOUND, LIMIT, HTTP, RESPONSE, GUARDED_NUMBER,
         CANCELLED, INTERRUPTED, TARGET_CHANGED, TARGET_UNAVAILABLE, INPUT_REJECTED, WINDOW_PENDING,
         WRITE_REQUESTED, WRITE_CONFIRMED, WRITE_EMPTY, POLISH_INCOMPLETE
     }
@@ -85,7 +85,7 @@ object VoiceJournal {
                 "POLISH_OFF", "SHORT_REPLY", "POLISH_SETTINGS" -> skipped++
                 "CANCELLED", "INTERRUPTED", "TARGET_CHANGED" -> interrupted++
                 "TIMEOUT", "NETWORK", "RESPONSE", "AUTH", "NOT_FOUND", "LIMIT", "HTTP",
-                "EMPTY_RESPONSE", "GUARDED_NUMBER", "POLISH_INCOMPLETE" -> fallback++
+                "EMPTY_RESPONSE", "GUARDED_NUMBER", "POLISH_INCOMPLETE", "POLISH_UNCHANGED_ROUGH" -> fallback++
             }
         }
         val attempted = applied + unchanged + fallback
@@ -120,6 +120,7 @@ object VoiceJournal {
 
     @JvmStatic fun label(step: Step): String = when (step) {
         Step.CAPTURE -> "录音"; Step.TRANSCRIBE -> "转写"; Step.POLISH -> "润色"
+        Step.RESTORE -> "恢复输入框"; Step.WRITE -> "提交文字"
         Step.CONNECT -> "润色建立连接"; Step.RESPONSE_WAIT -> "润色发送至响应头"
         Step.RETRY -> "网络重试"; Step.TOTAL -> "全流程"; Step.INSERT -> "填字"
     }
@@ -137,6 +138,8 @@ object VoiceJournal {
     }
 
     @JvmStatic fun label(r: Reason): String = when (r) {
+        Reason.OVERLAY_CARD -> "原输入窗口悬浮录音"
+        Reason.VISIBLE_CARD -> "前台兼容录音"
         Reason.COMPLETED -> "完成"; Reason.POLISH_APPLIED -> "AI 润色完成"
         Reason.RETRY_ASR -> "转写重试（本次尝试）"; Reason.RETRY_POLISH -> "润色重试（本次尝试）"
         Reason.CARD_NOT_OPEN -> "录音卡未打开"; Reason.MIC_PERMISSION -> "麦克风未授权"
@@ -147,6 +150,7 @@ object VoiceJournal {
         Reason.RECONNECTING -> "连接中断，尝试重连"; Reason.RETRY_EXPIRED -> "等待重试超时"
         Reason.POLISH_OFF -> "润色关闭，跳过"; Reason.SHORT_REPLY -> "常用短句，本地整理"
         Reason.POLISH_SETTINGS -> "润色配置不完整，回退本地"; Reason.POLISH_UNCHANGED -> "AI 已检查，未改动"
+        Reason.POLISH_UNCHANGED_ROUGH -> "AI 原样返回口语稿，未自动填字"
         Reason.EMPTY_RESPONSE -> "接口返回空白"; Reason.AUTH -> "接口鉴权失败"; Reason.LIMIT -> "接口限流或额度不足"
         Reason.NOT_FOUND -> "接口地址或模型不存在"; Reason.HTTP -> "接口请求失败"; Reason.RESPONSE -> "接口处理出错"
         Reason.POLISH_INCOMPLETE -> "润色返回不完整，保留完整转写"; Reason.GUARDED_NUMBER -> "数字或否定词校验未通过"

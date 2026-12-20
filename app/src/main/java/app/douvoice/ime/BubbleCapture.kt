@@ -34,6 +34,43 @@ class BubbleCapture : Activity() {
         }
     }
 
+    private var controller: CaptureCard? = null
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (savedInstanceState != null) {
+            Bubble.instance?.aborted(intent.getIntExtra("token", -1))
+            finish()
+            return
+        }
+        controller = CaptureCard(this, intent)
+        controller?.open()
+    }
+    override fun onResume() {
+        super.onResume()
+        controller?.beginAudio()
+    }
+    override fun onStop() {
+        controller?.finish()
+        super.onStop()
+    }
+    override fun onDestroy() {
+        controller?.finish()
+        super.onDestroy()
+    }
+}
+
+// A Dialog owned by the accessibility service stays outside the application's task.
+// Reuse the same controls and audio pipeline for phones requiring a foreground Activity.
+internal class CaptureCard(base: android.content.Context, private val intent: Intent) :
+    ContextThemeWrapper(base, android.R.style.Theme_Material_Light_Dialog_NoActionBar) {
+    private val host = base as? BubbleCapture
+    private val service = base as? Bubble
+    private val overlay = service?.let { android.app.Dialog(this, android.R.style.Theme_Material_Light_Dialog_NoActionBar) }
+    private val window: Window get() = host?.window ?: requireNotNull(overlay?.window)
+    private var disposed = false
+    private var transferred = false
+    private var errorDialog: AlertDialog? = null
+    private val isFinishing get() = disposed || host?.isFinishing == true
     private val h = Handler(Looper.getMainLooper())
     @Volatile private var closed = false
     @Volatile private var recording = false
@@ -55,6 +92,8 @@ class BubbleCapture : Activity() {
     private var polishWorker: Thread? = null
     @Volatile private var pending: AudioSession? = null
     private var plan: PolishPlan? = null
+    private var chineseEditor: EchoChinese.Edit? = null
+    private var chineseRun = false
     private var enabled = false
     private var configured = false
     private var vocab = ""
@@ -72,20 +111,17 @@ class BubbleCapture : Activity() {
         val style = intent.getStringExtra("style").orEmpty()
         val effort = PolishReasoning.saved(prefs.getString(PolishReasoning.PREF, "{}").orEmpty(), url, model)
         if (enabled && configured) {
+            val glossary = EchoChinese.glossary(vocab,corrections)
+            chineseEditor = EchoChinese.Edit { part, recent, call ->
+                Net.polishChinese(url,key,model,part,recent,glossary,style,PolishBudget.NO_DEADLINE,effort,call)
+            }
             plan = PolishPlan { t ->
-                Net.polish(url, key, model, t, FamiliarTerms.suggest(t, vocab), style, PolishBudget.remaining(polishUntil, RunTiming.now()), effort, polishCall)
+                Net.polish(url, key, model, t, FamiliarTerms.suggest(t, vocab), style, PolishBudget.NO_DEADLINE, effort, polishCall)
             }
         }
     }
 
     private var retryDialog: AlertDialog? = null
-    private val expire = Runnable {
-        retryDialog?.takeIf { it.isShowing }?.let {
-            it.dismiss()
-            releaseAudio()
-            fail("录音已超过两分钟，已从内存清除。", TRANSCRIBE, RETRY_EXPIRED, 0)
-        }
-    }
     private fun releaseAudio() {
         val audio = pending
         pending = null
@@ -95,7 +131,6 @@ class BubbleCapture : Activity() {
     private lateinit var stage: TextView
     private lateinit var line: ProgressBar
     private var since = 0L
-    @Volatile private var polishUntil = 0L
 
     private fun phase(title: String) {
         if (closed || failed || isFinishing) return
@@ -114,8 +149,7 @@ class BubbleCapture : Activity() {
         }
     }
 
-    public override fun onCreate(b: Bundle?) {
-        super.onCreate(b)
+    fun open() {
         task = intent.getLongExtra("task", 0)
         token = intent.getIntExtra("token", -1)
         timing = RunTiming(this, task, true, intent.getLongExtra("startedAt", RunTiming.now()))
@@ -125,12 +159,13 @@ class BubbleCapture : Activity() {
             return
         }
         bubble.captureStarted(token)
-        // The small, visible card grants foreground microphone access only while speaking.
+
         val w = window
+        if (overlay != null) w.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        w.addFlags(CapturePolicy.FLAGS)
         w.setBackgroundDrawableResource(android.R.color.transparent)
-        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING)
+        w.setSoftInputMode(CapturePolicy.SOFT_INPUT)
         w.setGravity(Gravity.TOP or Gravity.LEFT)
         w.setWindowAnimations(0)
         val width = resources.displayMetrics.widthPixels
@@ -199,23 +234,41 @@ class BubbleCapture : Activity() {
         controls.addView(if (right) cancel else stop)
         controls.addView(center, LinearLayout.LayoutParams(0, -1, 1f))
         controls.addView(if (right) stop else cancel)
-        setContentView(controls)
+        // Set the first visible frame before attaching the window, so it cannot flash full-size.
+        val animateIn = ValueAnimator.areAnimatorsEnabled()
+        if (animateIn) {
+            controls.alpha = .48f
+            controls.translationX = dp(if (right) 6 else -6).toFloat()
+            controls.pivotX = if (right) span.toFloat() else 0f
+            controls.pivotY = dp(27).toFloat()
+            controls.scaleX = .96f
+            controls.scaleY = .96f
+        }
+        w.setContentView(controls)
         w.setLayout(span, dp(54))
-        setFinishOnTouchOutside(false)
-        if (ValueAnimator.areAnimatorsEnabled()) {
-            controls.alpha = .35f
-            controls.translationX = dp(if (right) 10 else -10).toFloat()
-            controls.animate().alpha(1f).translationX(0f).setDuration(145L)
-                .setInterpolator(DecelerateInterpolator()).start()
+        host?.setFinishOnTouchOutside(false)
+        overlay?.let {
+            it.setCancelable(false)
+            it.setOnDismissListener { if (!disposed) finish() }
+            it.show()
+        }
+        if (animateIn) {
+            // These compositor-only properties don't re-layout the card or gate microphone startup.
+            controls.postOnAnimation {
+                if (!disposed && controls.isAttachedToWindow) {
+                    controls.animate().alpha(1f).translationX(0f)
+                        .scaleX(1f).scaleY(1f).setDuration(165L)
+                        .setInterpolator(DecelerateInterpolator()).start()
+                }
+            }
         }
         prefs = SessionConfig(Setup.prefs(this).all)
         polishCall = PolishCall(timing)
         setupEditor()
-        h.postDelayed({ if (!closed && !processing && recording) endRecording() }, 60000)
     }
 
     private inner class CardDrag(private val card: Window, private val width: Int, private val height: Int) : View.OnTouchListener {
-        private val slop = ViewConfiguration.get(this@BubbleCapture).scaledTouchSlop
+        private val slop = ViewConfiguration.get(this@CaptureCard).scaledTouchSlop
         private var x = 0f
         private var y = 0f
         private var baseX = 0
@@ -265,10 +318,10 @@ class BubbleCapture : Activity() {
         }
     private fun dp(n: Int): Int = Math.round(n * resources.displayMetrics.density)
 
-    override fun onResume() {
-        super.onResume()
+    fun beginAudio() {
         if (started || isFinishing) return
         started = true
+        note(CAPTURE, if (overlay != null) OVERLAY_CARD else VISIBLE_CARD, 0)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             fail("请在豆豆语音中允许麦克风", CAPTURE, MIC_PERMISSION, 0)
             return
@@ -303,7 +356,7 @@ class BubbleCapture : Activity() {
                         phase("转写中")
                     }
                 }
-                override fun onError(e: Int) { if (!closed) fail(VoiceErrors.offline(e), TRANSCRIBE, ASR_OFFLINE_ERROR, e) }
+                override fun onError(e: Int) { if (!closed && service != null && since == 0L && (e == SpeechRecognizer.ERROR_AUDIO || e == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS)) h.post { if (!closed) foregroundFallback() } else if (!closed) fail(VoiceErrors.offline(e), TRANSCRIBE, ASR_OFFLINE_ERROR, e) }
                 override fun onPartialResults(b: Bundle?) {}
                 override fun onEvent(e: Int, b: Bundle?) {}
                 override fun onResults(b: Bundle?) = handle(b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull())
@@ -312,7 +365,6 @@ class BubbleCapture : Activity() {
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true))
-            h.postDelayed({ if (!processing && !closed && !failed) fail("手机离线识别等待超时，请重试。", TRANSCRIBE, TIMEOUT, 0) }, 65000)
         } catch (ex: RuntimeException) {
             fail("手机离线识别无法启动。请检查系统语音服务，或配置语音转写 API。", TRANSCRIBE, NO_OFFLINE_SERVICE, 0)
         }
@@ -340,7 +392,6 @@ class BubbleCapture : Activity() {
         recording = false
         step = TRANSCRIBE
         phase("转写中")
-        if (sr != null) h.postDelayed({ if (!processing && !closed && !failed) fail("转写超时，未填入", TRANSCRIBE, TIMEOUT, 0) }, 30000)
         try { sr?.stopListening() }
         catch (ex: RuntimeException) { fail("停止录音失败", CAPTURE, MIC_FAILED, 0) }
     }
@@ -355,8 +406,7 @@ class BubbleCapture : Activity() {
             if (closed) return
             input.startRecording()
             if (input.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException()
-            h.post(::listening)
-            val session = prefs.audio()
+            val session = prefs.audio(cacheDir)
             session.retryObserver = Net.RetryObserver { ms -> timing.retry(true, ms) }
             pending = session
             if (closed) {
@@ -364,26 +414,36 @@ class BubbleCapture : Activity() {
                 return
             }
 
-            while (!closed && recording && session.size < session.pcm.size) {
-                val n = input.read(session.pcm, session.size, minOf(1600, session.pcm.size - session.size))
+            val frame = ByteArray(1600)
+            while (!closed && recording) {
+                val n = input.read(frame, 0, frame.size)
                 if (n <= 0) throw IOException()
                 if (closed) return
-                val volume = Levels.pcm(session.pcm, session.size, n)
+                if (session.size == 0L) {
+                    if (service != null && Build.VERSION.SDK_INT >= 29 && input.activeRecordingConfiguration?.isClientSilenced == true)
+                        throw IOException("Microphone unavailable in overlay")
+                    h.post(::listening)
+                }
+                val volume = Levels.pcm(frame, 0, n)
                 h.post { level(volume) }
-                session.append(n)
+                session.append(frame, n)
             }
             input.stop()
             input.release()
             audio = null
             if (closed) return
             h.post(::endRecording)
-            if (session.size < 3200) {
+            if (session.size == 0L) {
                 h.post { fail("录音太短，请重试", CAPTURE, TOO_SHORT, 0) }
                 return
             }
             transcribe(session, false)
         } catch (ex: Exception) {
-            if (!closed) h.post { fail("没有成功录音。请检查麦克风权限或关闭正在录音的应用。", CAPTURE, MIC_FAILED, 0) }
+            if (!closed && service != null && (pending?.size ?: 0L) == 0L) {
+                audio?.let { runCatching { it.stop() }; it.release() }
+                audio = null
+                h.post { if (!closed) foregroundFallback() }
+            } else if (!closed) h.post { fail("没有成功录音。请检查麦克风权限或关闭正在录音的应用。", CAPTURE, MIC_FAILED, 0) }
         } finally {
             audio?.let {
                 try { it.stop() } catch (_: Exception) {}
@@ -421,7 +481,6 @@ class BubbleCapture : Activity() {
         timing.asr(VoiceJournal.from(ex), VoiceJournal.code(ex))
         stage.text = "待重试"
         line.visibility = View.INVISIBLE
-        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         val audio = pending ?: return
         val watch = automatic && Flow.recoverable(ex)
         var offline = watch && Flow.online(this) == false
@@ -430,17 +489,15 @@ class BubbleCapture : Activity() {
         fun resumeAudio() {
             if (started || closed || isFinishing || pending !== audio || retryDialog !== dialog) return
             started = true
-            h.removeCallbacks(expire)
             dialog.dismiss()
             retryDialog = null
-            window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             line.visibility = View.VISIBLE
             phase("重新转写")
             Thread({ transcribe(audio, true) }, "voice-retry").start()
         }
         val hint = if (watch) "检测到断网后，联网将自动重试一次，也可手动重试。" else "可手动重试。"
         dialog = AlertDialog.Builder(this)
-            .setMessage(VoiceErrors.api(ex) + " 录音在内存中保留两分钟。" + hint)
+            .setMessage(VoiceErrors.api(ex) + " 本次录音暂存到你重试、放弃或退出录音卡为止。" + hint)
             .setPositiveButton("重试") { _, _ -> resumeAudio() }
             .setNegativeButton("放弃录音") { _, _ ->
                 note(TRANSCRIBE, CANCELLED, 0)
@@ -449,13 +506,13 @@ class BubbleCapture : Activity() {
                 closed = true
                 finish()
             }
-            .setCancelable(false).show()
+            .setCancelable(false).create()
+        if (!present(dialog)) return
         retryDialog = dialog
-        h.postDelayed(expire, 120000)
         if (watch) h.postDelayed(object: Runnable {
             override fun run() {
                 if (started || !dialog.isShowing || closed || isFinishing || pending !== audio) return
-                val online = Flow.online(this@BubbleCapture)
+                val online = Flow.online(this@CaptureCard)
                 if (offline && online == true) {
                     resumeAudio()
                     return
@@ -479,22 +536,41 @@ class BubbleCapture : Activity() {
         stop.isEnabled = false
         sr?.destroy()
         sr = null
+        chineseRun = EchoChinese.applies(text)
+        if (chineseRun) {
+            val editor = chineseEditor
+            if (!enabled || editor == null) {
+                finishResult(EchoChinese.run(text,enabled,editor != null,emptyList(),polishCall) { _,_,_ -> text })
+                return
+            }
+            val recent = if (text.length <= EchoChinese.HISTORY_LIMIT) Bubble.instance?.chineseReference(token).orEmpty() else emptyList()
+            step = POLISH
+            phase("AI 润色中")
+            val start = RunTiming.now()
+            polishWorker = Thread({
+                if (!closed) {
+                    val result = EchoChinese.run(text,true,true,recent,polishCall,editor)
+                    h.post { finishResult(result.timed(start)) }
+                }
+            },"chinese-polish").also { it.start() }
+            return
+        }
         val transcript = TermCorrections.apply(text, corrections)
         val mode = Flow.mode(prefs.getString(Flow.PREF, "均衡"))
-        if (!enabled || !configured || Flow.local(transcript, vocab, mode)) {
-            finishResult(PolishResult.process(transcript, enabled, configured, vocab, mode) { it })
+        // Only short replies need a UI-thread decision. Longer drafts are cleaned on the worker.
+        val short = if (enabled && configured && mode != "深度" && transcript.length <= 128)
+            SpeechClean.clean(transcript).ifEmpty { transcript } else null
+        if (!enabled || !configured || short != null && Flow.local(short, vocab, mode)) {
+            finishResult(if (short != null) PolishResult.prepared(transcript, short, configured, vocab, mode) { it } else PolishResult.process(transcript, enabled, configured, vocab, mode) { it })
             return
         }
         step = POLISH
         phase("AI 润色中")
         val startedAt = SystemClock.elapsedRealtime()
-        val budget = PolishBudget.TIMEOUT_MS
-        polishUntil = PolishBudget.deadline(startedAt)
-        h.postDelayed({ finishResult(PolishResult.timeout(transcript).timed(startedAt)) }, budget.toLong())
         val currentPlan = plan ?: return finishResult(PolishResult.finish(transcript,true,false,vocab) { it })
         polishWorker = Thread({
             if (closed) return@Thread
-            val result = PolishResult.process(transcript, true, true, vocab, mode, currentPlan::finish)
+            val result = PolishResult.prepared(transcript, short ?: SpeechClean.clean(transcript).ifEmpty { transcript }, true, vocab, mode, currentPlan::finish)
             h.post { finishResult(result.timed(startedAt)) }
         }, "bubble-clean").also { it.start() }
     }
@@ -506,29 +582,43 @@ class BubbleCapture : Activity() {
         polishWorker = null
         timing.stage(POLISH, result.why, result.code, timing.polish)
         PolishResult.publish(result.status)
-        if (result.why == AUTH) Toast.makeText(this,"润色授权失败，已保留本地稿。请检查密钥或模型权限",Toast.LENGTH_SHORT).show()
         Setup.statusChanged()
+        if (!PolishDelivery.autoFill(enabled,result.why)) {
+            val unlocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+            if (unlocked) BubbleCapture.stash(result.text)
+            timing.finish(result.why)
+            Toast.makeText(this, if (unlocked) "润色未完成，未自动填入。可回豆豆语音复制草稿。" else "润色未完成，未填入。",Toast.LENGTH_SHORT).show()
+            closed = true
+            finish()
+            return
+        }
 
         val bubble = Bubble.instance
         if (bubble != null && bubble.matches(token)) {
-            if (enabled) FamiliarTerms.learn(result.text)
+            if (chineseRun && (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED))
+                bubble.keepChinese(token,result.text)
+            if (!chineseRun && enabled) FamiliarTerms.learn(result.text)
             delivered = true
-            pendingDelivery = SpeechPunctuation.forInput(result.text, intent.getBooleanExtra("search", false))
+            val search = intent.getBooleanExtra("search", false)
+            pendingDelivery = if (chineseRun) {
+                if (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED) EchoChinese.forInput(result.text,search) else result.text
+            } else SpeechPunctuation.forInput(result.text,search)
         }
         if (!delivered) {
             if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false)
-                stash(result.text)
+                BubbleCapture.stash(result.text)
             timing.finish(TARGET_CHANGED)
         }
+        if (delivered) timing.insert = RunTiming.now()
         finish()
     }
-    private fun dispatchAfterStop() {
+    private fun dispatchPending() {
         val text = pendingDelivery ?: return
         pendingDelivery = null
         val bubble = Bubble.instance
         if (bubble != null && bubble.matches(token)) bubble.deliver(token, text, task, timing)
         else {
-            if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false) stash(text)
+            if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false) BubbleCapture.stash(text)
             timing.finish(TARGET_CHANGED)
         }
     }
@@ -544,14 +634,15 @@ class BubbleCapture : Activity() {
         recording = false
         this.stage.text = ""
         line.visibility = View.INVISIBLE
-        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-        AlertDialog.Builder(this).setMessage(s)
+        val error = AlertDialog.Builder(this).setMessage(s)
             .setPositiveButton("关闭") { _, _ -> finish() }
             .setNegativeButton("设置") { _, _ ->
                 val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-                startActivity(Intent(this, Setup::class.java).putExtra("panel", if (mic) "check" else "api"))
+                startActivity(Intent(this, Setup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("panel", if (mic) "check" else "api"))
                 finish()
-            }.setOnCancelListener { finish() }.show()
+            }.setOnCancelListener { finish() }.create()
+        errorDialog = error
+        if (!present(error)) return
         stop.visibility = View.INVISIBLE
         cancel.visibility = View.INVISIBLE
         sr?.let {
@@ -559,15 +650,37 @@ class BubbleCapture : Activity() {
             try { it.cancel(); it.destroy() } catch (_: RuntimeException) {}
         }
     }
-    override fun onStop() {
-        if (!isFinishing) {
-            if (!closed && !failed && !delivered) note(step, INTERRUPTED, 0)
+    private fun present(d: AlertDialog): Boolean {
+        return try {
+            d.window?.apply {
+                if (overlay != null) setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
+                addFlags(CapturePolicy.FLAGS)
+                setSoftInputMode(CapturePolicy.SOFT_INPUT)
+            }
+            d.show()
+            true
+        } catch (_: RuntimeException) {
             finish()
+            false
         }
-        super.onStop()
-        if (delivered) dispatchAfterStop()
     }
-    override fun onDestroy() {
+
+    fun foregroundFallback() {
+        val owner = service ?: return
+        if (!CapturePolicy.canTransfer(true, owner.matches(token), owner.canRecordHere(),
+                since != 0L || (pending?.size ?: 0L) > 0L, closed || disposed || stopping || processing)) {
+            if (!disposed) finish()
+            return
+        }
+        transferred = true
+        finish()
+        owner.launchVisible(intent, token)
+    }
+
+    fun finish() {
+        if (disposed) return
+        disposed = true
+        if (!closed && !failed && !delivered && !transferred && ::timing.isInitialized) note(step, INTERRUPTED, 0)
         closed = true
         plan?.close()
         if (::polishCall.isInitialized) polishCall.cancel()
@@ -576,17 +689,21 @@ class BubbleCapture : Activity() {
         recording = false
         releaseAudio()
         retryDialog?.dismiss()
-        sr?.let {
-            it.cancel()
-            it.destroy()
+        errorDialog?.dismiss()
+        runCatching { overlay?.dismiss() }
+        service?.detachCapture(this)
+        if (host != null && !host.isFinishing) host.finish()
+        sr?.let { recognizer ->
             sr = null
+            runCatching { recognizer.cancel(); recognizer.destroy() }
         }
         h.removeCallbacksAndMessages(null)
-        if (delivered) dispatchAfterStop()
-        if (!delivered) {
+        // All close paths share a single hand-off after removing the card.
+        if (delivered) dispatchPending()
+        if (!delivered && !transferred && ::timing.isInitialized) {
             timing.finish(INTERRUPTED)
             Bubble.instance?.aborted(token)
         }
-        super.onDestroy()
+
     }
 }

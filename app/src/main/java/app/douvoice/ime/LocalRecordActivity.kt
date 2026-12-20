@@ -29,7 +29,6 @@ class LocalRecordActivity : Activity() {
         const val RECORDINGS_DIR = "recordings"
         const val ASK_MIC = 92
         const val CONFIRM_DISCARD_MS = 2000L
-        const val MAX_RECORD_MS = 60 * 60 * 1000L
         @JvmField val RED = 0xFFFF7777.toInt()
         @JvmField val INK = 0xFFEAF6F6.toInt()
         @JvmField val GREEN = 0xFF89EDC9.toInt()
@@ -58,10 +57,6 @@ class LocalRecordActivity : Activity() {
             if (state != State.RECORDING) return
             if (!resumed || !hasWindowFocus() || !deviceReady()) { discard(false); return }
             val used = SystemClock.elapsedRealtime() - startedAt
-            if (used >= MAX_RECORD_MS) {
-                if (stopToReview()) stateText.text = "已达 1 小时，是否保存？"
-                return
-            }
             timer.text = formatDuration(used)
             main.postDelayed(this, 250)
         }

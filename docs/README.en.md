@@ -1,12 +1,27 @@
 # DouVoice
 
+
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
 [Download the community APK (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Changelog (Chinese)](../CHANGELOG.md)
 
-## [0.1.48](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.48)
+<!-- douvoice-v055:start -->
+## What changed in 0.1.55
 
-Choose one APK. Both support three editing modes, local cleanup for simple replies, retry after reconnection and draft verification. Plus adds offline screen OCR on Android 14+ ARM64.
+- **No fixed app-imposed time limit for a dictation recording.** Stop or cancel it yourself. Device, OS, storage, network and transcription-service limits still apply. Longer dictation can use app-private temporary files for the current session, rather than being added to saved recordings.
+- **No fixed overall deadline imposed by the app for AI cleanup.** You can cancel while waiting. Connectivity failures, provider limits, truncated responses and provider timeouts can still occur.
+- **Failed AI cleanup no longer automatically inserts the raw transcript.** The app shows the failure instead. Turning cleanup off deliberately is a separate choice to use direct transcription, not an error fallback.
+- Dictation and the voice keyboard share one setting label: **Cleanup mode**. Cleanup removes spoken profanity and redundant filler while retaining attitude, emphasis, self-corrections and meaning. Long-text cuts aim to keep corrections and attached qualifications together.
+- **Manual update check only:** it reads [GitHub Releases](https://github.com/DejaVuGPT/DouVoice/releases) when tapped and does not download or install anything automatically.
+
+[0.1.48 to 0.1.55: changes and trade-offs (Chinese)](../CHANGELOG.md)
+<!-- douvoice-v055:end -->
+
+## Standard and Plus
+
+**Kotlin community 0.1.55** has Standard and Plus build profiles. Standard is for dictation and local recording; Plus adds double-tap screenshot OCR on Android 14 or later (ARM64). Choose one variant. See [Releases](https://github.com/DejaVuGPT/DouVoice/releases) for builds that are actually available.
+
+
 
 **Standard** keeps dictation, AI cleanup and local recording without an OCR library or screen capture capability. **Plus** adds double-tap screenshot text extraction on ARM64 devices with Android 14 or later. It bundles [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) for on-device Chinese and English text extraction. ML Kit can detect text blocks, lines and positions; DouVoice uses the plain text for preview and copying, not rewriting or translation. DouVoice does not save or upload the screenshot. Google [discloses SDK usage and performance metrics](https://developers.google.com/ml-kit/terms). Cleanup waiting is no longer tied to recording length.
 

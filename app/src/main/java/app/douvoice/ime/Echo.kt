@@ -89,23 +89,30 @@ class Echo @JvmOverloads constructor(key: String, model: String, @JvmField val v
     }
     @JvmField var sent = 0
     @Throws(Exception::class)
-    fun flush(pcm: ByteArray, length: Int, end: Boolean) {
+    fun flush(pcm: ByteArray, length: Int, end: Boolean) =
+        flushFrom(length, end) { offset, count -> pcm.copyOfRange(offset, offset + count) }
+
+    internal fun flushFrom(length: Int, end: Boolean, read: (Int, Int) -> ByteArray) {
         if (end && !ready.await(9, TimeUnit.SECONDS)) throw SocketTimeoutException()
         failure?.let { throw it }
         if (ready.count > 0) return
         while (sent < length) {
             failure?.let { throw it }
             val next = minOf(sent + 3200, length)
-            val chunk = Base64.getEncoder().encodeToString(pcm.copyOfRange(sent, next))
+            val chunk = Base64.getEncoder().encodeToString(read(sent, next - sent))
             if (!socket.send(event("input_audio_buffer.append").put("audio", chunk).toString())) throw IOException()
             sent = next
         }
     }
     @Throws(Exception::class)
-    fun finish(pcm: ByteArray, length: Int): String {
-        flush(pcm, length, true)
+    fun finish(pcm: ByteArray, length: Int): String =
+        finishFrom(length) { offset, count -> pcm.copyOfRange(offset, offset + count) }
+
+    internal fun finishFrom(length: Int, read: (Int, Int) -> ByteArray): String {
+        flushFrom(length, true, read)
         finishing = true
-        if (!socket.send(event("session.finish").toString()) || !done.await(15, TimeUnit.SECONDS)) throw SocketTimeoutException()
+        if (!socket.send(event("session.finish").toString())) throw IOException("ASR connection closed")
+        done.await()
         failure?.let { throw it }
         return text.toString().trim { it <= ' ' }
     }

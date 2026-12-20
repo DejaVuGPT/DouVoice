@@ -14,4 +14,7 @@
 - **Kotlin**：同一版功能的独立 Kotlin 实现，源码可在 Releases 单独下载。适合用 Kotlin 继续开发；可空类型等语言特性能减少空值处理的样板代码，但没有为本次迁移重构网络、转写或填字流程。
 - 两版可用 Android Studio、JDK 17、Android SDK 35、Gradle 8.11.1 构建。Kotlin 工程额外用 Kotlin Android 插件，具体版本以源码构建文件为准。
 
+## 0.1.44 与 Echo 的区别
+
+
 [下载 APK、源码和 SHA-256 文件](https://github.com/DejaVuGPT/DouVoice/releases) · [API 配置](API-SETUP.md)

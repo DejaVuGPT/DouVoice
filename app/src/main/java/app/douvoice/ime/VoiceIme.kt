@@ -44,6 +44,7 @@ class VoiceIme : InputMethodService() {
     private lateinit var cancel: Button
     private var state = IDLE
     @Volatile private var seq = 0
+    @Volatile private var cloudAudio: AudioSession? = null
     @Volatile private var capture = false
     @Volatile private var disposed = false
     private var sr: SpeechRecognizer? = null
@@ -53,7 +54,6 @@ class VoiceIme : InputMethodService() {
     private lateinit var timing: RunTiming
     private lateinit var config: SessionConfig
     private var polishCall: PolishCall? = null
-    private var deadlineAction: Runnable? = null
 
     override fun onCreateInputView(): View {
         val box = LinearLayout(this).apply {
@@ -112,9 +112,21 @@ class VoiceIme : InputMethodService() {
         cancel.isEnabled = state != IDLE
     }
 
+    private val chineseRecent = EchoRecent()
+    private var editorEpoch = 0L
+    private fun resetChineseRecent() { editorEpoch++; chineseRecent.clear() }
+    private fun chineseKey(job: Int): String? {
+        val e = currentInputEditorInfo ?: return null
+        if (!active(job) || !allowed() || target == null || currentInputConnection !== target ||
+            e.fieldId <= 0 || e.packageName.isNullOrEmpty() ||
+            (e.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH ||
+            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked != false) return null
+        return "$editorEpoch:${e.packageName}:${e.fieldId}"
+    }
     override fun onEvaluateFullscreenMode(): Boolean = false
     override fun onStartInput(info: EditorInfo?, restart: Boolean) {
         super.onStartInput(info, restart)
+        resetChineseRecent()
         interrupt("", TARGET_CHANGED)
     }
     override fun onStartInputView(info: EditorInfo?, restart: Boolean) {
@@ -122,10 +134,12 @@ class VoiceIme : InputMethodService() {
         render(if (allowed()) "点一下开始说话，说完再点" else "当前输入框不支持语音")
     }
     override fun onFinishInput() {
+        resetChineseRecent()
         interrupt("已离开输入框", TARGET_CHANGED)
         super.onFinishInput()
     }
     override fun onWindowHidden() {
+        resetChineseRecent()
         interrupt("已隐藏键盘", INTERRUPTED)
         super.onWindowHidden()
     }
@@ -134,6 +148,7 @@ class VoiceIme : InputMethodService() {
         if (state != IDLE && (a != c || b != d) && a >= 0 && b >= 0) interrupt("光标已移动，未填入", TARGET_CHANGED)
     }
     override fun onDestroy() {
+        resetChineseRecent()
         disposed = true
         interrupt("已停止", INTERRUPTED)
         worker.shutdownNow()
@@ -153,10 +168,10 @@ class VoiceIme : InputMethodService() {
     private fun invalidate(message: String) {
         ++seq
         capture = false
+        cloudAudio?.close()
+        cloudAudio = null
         state = IDLE
         target = null
-        deadlineAction?.let { main.removeCallbacks(it) }
-        deadlineAction = null
         polishCall?.cancel()
         polishCall = null
         polishRequest?.cancel(true)
@@ -237,7 +252,6 @@ class VoiceIme : InputMethodService() {
                     handle(job, options?.firstOrNull())
                 }
             })
-            main.postDelayed({ if (active(job) && (state == RECORD || state == WAIT)) fail(job, "离线识别超时，请重试", TRANSCRIBE, TIMEOUT, 0) }, 65000)
             recognizer.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN")
@@ -272,19 +286,22 @@ class VoiceIme : InputMethodService() {
             input.startRecording()
             if (input.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException()
             try {
-                snapshot.audio().use { session ->
-                    while (job == seq && capture && session.size < session.pcm.size) {
-                        val n = input.read(session.pcm, session.size, minOf(1600, session.pcm.size - session.size))
+                snapshot.audio(cacheDir).use { session ->
+                    cloudAudio = session
+                    if (job != seq) return
+                    val frame = ByteArray(1600)
+                    while (job == seq && capture) {
+                        val n = input.read(frame, 0, frame.size)
                         if (n <= 0) throw IOException()
                         if (job != seq) return
-                        session.append(n)
+                        session.append(frame, n)
                     }
                     input.stop()
                     input.release()
                     rec = null
                     if (job != seq) return
                     main.post { if (active(job)) stop() }
-                    if (session.size < 3200) {
+                    if (session.size == 0L) {
                         main.post { fail(job, "录音太短，请重试", CAPTURE, TOO_SHORT, 0) }
                         return
                     }
@@ -293,11 +310,7 @@ class VoiceIme : InputMethodService() {
                     val out = try { session.result() } catch (ex: Exception) {
                         if (!Flow.recoverable(ex) || Flow.online(this) != false) throw ex
                         main.post { if (active(job)) render("录音已暂存 · 等待联网…") }
-                        val until = SystemClock.elapsedRealtime() + 120000
-                        while (job == seq && Flow.online(this) != true) {
-                            if (SystemClock.elapsedRealtime() >= until) throw ex
-                            Thread.sleep(750)
-                        }
+                        while (job == seq && Flow.online(this) != true) Thread.sleep(750)
                         if (job != seq) return
                         main.post { if (active(job)) render("重新转写…") }
                         session.result(true)
@@ -317,6 +330,7 @@ class VoiceIme : InputMethodService() {
         }
     }
 
+    private var chineseJob = -1
     private fun handle(job: Int, raw: String?) {
         if (!active(job) || state == PROCESS) return
         val text = raw.orEmpty().trim { it <= ' ' }
@@ -327,7 +341,7 @@ class VoiceIme : InputMethodService() {
         timing.asr(COMPLETED, 0)
         timing.polish = RunTiming.now()
         val p = config
-        val transcript = TermCorrections.apply(text, TermCorrections.read(p.getString(TermCorrections.PREF, "[]").orEmpty()))
+        val corrections = TermCorrections.read(p.getString(TermCorrections.PREF, "[]").orEmpty())
         val enabled = p.getBoolean("clean", false)
         val url = p.getString("url", Setup.DS).orEmpty()
         val key = p.getString("key", "").orEmpty()
@@ -335,24 +349,47 @@ class VoiceIme : InputMethodService() {
         val vocab = p.getString("vocab", "").orEmpty()
         val configured = Net.valid(url) && key.trim { it <= ' ' }.isNotEmpty() && model.trim { it <= ' ' }.isNotEmpty()
         val mode = Flow.mode(p.getString(Flow.PREF, "均衡"))
-        if (!enabled || !configured || Flow.local(transcript, vocab, mode)) {
-            finishPolish(job, PolishResult.process(transcript, enabled, configured, vocab, mode) { it })
+        if (EchoChinese.applies(text)) {
+            chineseJob = job
+            val call = PolishCall(timing).also { it.mode = mode }
+            if (!enabled || !configured) {
+                finishPolish(job,EchoChinese.run(text,enabled,configured,emptyList(),call) { _,_,_ -> text })
+                return
+            }
+            state = PROCESS
+            render("AI 润色中…")
+            val start = RunTiming.now()
+            val effort = PolishReasoning.saved(p.getString(PolishReasoning.PREF, "{}").orEmpty(),url,model)
+            val glossary = EchoChinese.glossary(vocab,corrections)
+            val history = if (text.length <= EchoChinese.HISTORY_LIMIT) chineseRecent.read(chineseKey(job),start) else emptyList()
+            polishCall = call
+            polishRequest = worker.submit {
+                if (job != seq) return@submit
+                val result = EchoChinese.run(text,true,true,history,call) { part, recent, child ->
+                    Net.polishChinese(url,key,model,part,recent,glossary,"",PolishBudget.NO_DEADLINE,effort,child)
+                }
+                main.post { finishPolish(job,result.timed(start)) }
+            }
+            return
+        }
+        val transcript = TermCorrections.apply(text, corrections)
+        // Only short replies need a UI-thread decision. Longer drafts are cleaned on the worker.
+        val short = if (enabled && configured && mode != "深度" && transcript.length <= 128)
+            SpeechClean.clean(transcript).ifEmpty { transcript } else null
+        if (!enabled || !configured || short != null && Flow.local(short, vocab, mode)) {
+            finishPolish(job, if (short != null) PolishResult.prepared(transcript, short, configured, vocab, mode) { it } else PolishResult.process(transcript, enabled, configured, vocab, mode) { it })
             return
         }
         state = PROCESS
         render("AI 润色中…")
         val startedAt = SystemClock.elapsedRealtime()
-        val budget = PolishBudget.TIMEOUT_MS
-        val deadline = PolishBudget.deadline(startedAt)
         val effort = PolishReasoning.saved(p.getString(PolishReasoning.PREF, "{}").orEmpty(), url, model)
         val call = PolishCall(timing).also { it.mode = mode }
         polishCall = call
-        deadlineAction = Runnable { finishPolish(job, PolishResult.timeout(transcript).timed(startedAt)) }
-            .also { main.postDelayed(it, budget.toLong()) }
         polishRequest = worker.submit {
             if (job != seq) return@submit
-            val result = PolishResult.process(transcript, true, true, vocab, mode) {
-                Net.polish(url, key, model, it, vocab, "", PolishBudget.remaining(deadline, RunTiming.now()), effort, call)
+            val result = PolishResult.prepared(transcript, short ?: SpeechClean.clean(transcript).ifEmpty { transcript }, true, vocab, mode) {
+                Net.polish(url, key, model, it, vocab, "", PolishBudget.NO_DEADLINE, effort, call)
             }
             main.post { finishPolish(job, result.timed(startedAt)) }
         }
@@ -363,12 +400,24 @@ class VoiceIme : InputMethodService() {
         timing.stage(POLISH, result.why, result.code, timing.polish)
         PolishResult.publish(result.status)
         Setup.statusChanged()
+        if (!PolishDelivery.autoFill(config.getBoolean("clean",false),result.why)) {
+            val unlocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+            if (unlocked) BubbleCapture.stash(result.text)
+            timing.finish(result.why)
+            invalidate(if (unlocked) "润色未完成，可回豆豆语音复制草稿" else "润色未完成，未填入")
+            return
+        }
         val e = currentInputEditorInfo
         val search = e != null && (e.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH
-        commit(job, SpeechPunctuation.forInput(result.text, search) ?: result.text)
+        val draft = if (job == chineseJob) {
+            if (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED) EchoChinese.forInput(result.text,search) else result.text
+        } else SpeechPunctuation.forInput(result.text,search) ?: result.text
+        val memoryKey = if (job == chineseJob && (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED))
+            chineseKey(job) else null
+        commit(job,draft,memoryKey)
     }
 
-    private fun commit(job: Int, value: String) {
+    private fun commit(job: Int, value: String, memoryKey: String? = null) {
         if (!active(job)) return
         timing.insert = RunTiming.now()
         val current = currentInputConnection
@@ -387,6 +436,7 @@ class VoiceIme : InputMethodService() {
         timing.stage(INSERT, outcome, 0, timing.insert)
         timing.finish(outcome)
         if (!ok) BubbleCapture.stash(value)
+        else if (memoryKey != null) chineseRecent.remember(memoryKey,RunTiming.now(),value)
         render(if (ok) "" else "应用未接收文字，可在豆豆语音复制草稿")
     }
 }

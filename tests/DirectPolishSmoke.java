@@ -45,9 +45,16 @@ public final class DirectPolishSmoke {
   code=502;
   try{Net.polish(go,"fake-local-key",Net.GO_DEEPSEEK,"请先别发。","");throw new AssertionError();}
   catch(Net.HttpError e){check(e.code==502&&calls==2&&last.closed);}
-  code=200;content="测试文本";
+  code=200;content=ModelSpeed.POLISH_SAMPLE;
   ModelSpeed.polish(go,"fake-local-key",Net.GO_DEEPSEEK);
   check(calls==3&&last.closed&&last.getReadTimeout()==ModelSpeed.LIMIT_MS);
+  JSONArray probeMessages=new JSONObject(last.body.toString(StandardCharsets.UTF_8)).getJSONArray("messages");
+  String system=probeMessages.getJSONObject(0).getString("content");
+  JSONObject trial=new JSONObject(probeMessages.getJSONObject(1).getString("content"));
+  check(system.contains("只整理本轮转写")&&system.contains("句尾回头补充"));
+  check(trial.getString("本句转写").equals(ModelSpeed.POLISH_SAMPLE)&&!trial.has("同一输入框的近期短句，仅供纠词"));
+  check(!system.contains("fake-local-key"));
+
   check(ModelCatalog.fetch(ModelCatalog.GO,"fake-local-key").contains("qwen-from-directory"));
   check(last.closed&&calls==4&&last.getRequestMethod().equals("GET")&&!last.getInstanceFollowRedirects());
   check(last.getRequestProperty("Authorization")==null&&last.getRequestProperty("x-opencode-session")==null);
@@ -63,6 +70,7 @@ public final class DirectPolishSmoke {
   JSONObject low=new JSONObject(last.body.toString(StandardCharsets.UTF_8));
   check(low.getString("reasoning_effort").equals("none")&&low.getJSONArray("messages").toString().equals(p.getJSONArray("messages").toString()));
   System.out.println("PASS exact same full-input prompt on mock none and xhigh");
+  content=ModelSpeed.POLISH_SAMPLE;
   ModelSpeed.polish(go,"mock",Net.GO_QWEN,fast);
   check(new JSONObject(last.body.toString(StandardCharsets.UTF_8)).getString("reasoning_effort").equals("none"));
   ModelSpeed.polish(go,"mock",Net.GO_QWEN,PolishReasoning.DEFAULT);
