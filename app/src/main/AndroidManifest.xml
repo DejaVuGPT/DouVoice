@@ -6,7 +6,7 @@
 <activity android:name="app.douvoice.ime.Setup" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
 <service android:name="app.douvoice.ime.VoiceIme" android:enabled="@bool/legacy_keyboard" android:exported="true" android:label="豆豆语音" android:permission="android.permission.BIND_INPUT_METHOD"><intent-filter><action android:name="android.view.InputMethod"/></intent-filter><meta-data android:name="android.view.im" android:resource="@xml/ime"/></service>
 <activity android:name="app.douvoice.ime.BubbleCapture" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Material.Light.Dialog.NoActionBar"/>
-<service android:name="app.douvoice.ime.Bubble" android:exported="true" android:label="豆豆语音悬浮球" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+<service android:name="app.douvoice.ime.Bubble" android:enabled="@bool/bubble_supported" android:exported="true" android:label="豆豆语音悬浮球" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
  <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
  <meta-data android:name="android.accessibilityservice" android:resource="@xml/bubble"/>
 </service>

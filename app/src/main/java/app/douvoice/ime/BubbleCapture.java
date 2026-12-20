@@ -28,6 +28,19 @@ public final class BubbleCapture extends Activity {
  int token; Button stop, cancel; SpeechRecognizer sr;
  SharedPreferences prefs;
  volatile AudioSession pending;
+ PolishPlan plan;
+ boolean enabled,configured;
+ String vocab;
+ java.util.List<TermCorrections.Entry> corrections;
+ void setupEditor(){
+  enabled=prefs.getBoolean("clean",false);vocab=prefs.getString("vocab","");
+  corrections=TermCorrections.read(prefs.getString(TermCorrections.PREF,"[]"));
+  String url=prefs.getString("url",Setup.DS),key=prefs.getString("key",""),model=prefs.getString("model","");
+  configured=Net.valid(url)&&!key.trim().isEmpty()&&!model.trim().isEmpty();
+  String style=getIntent().getStringExtra("style");
+  if(enabled&&configured)plan=new PolishPlan(t->Net.polish(url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style));
+ }
+
 
  android.app.AlertDialog retryDialog;
  final Runnable expire=()->{
@@ -94,7 +107,7 @@ public final class BubbleCapture extends Activity {
   center.addView(line,new LinearLayout.LayoutParams(-1,dp(8)));
   controls.addView(right?cancel:stop);controls.addView(center,new LinearLayout.LayoutParams(0,-1,1));controls.addView(right?stop:cancel);
   setContentView(controls);w.setLayout(span,dp(54));setFinishOnTouchOutside(false);
-  prefs=Setup.prefs(this);
+  prefs=Setup.prefs(this);setupEditor();
   h.postDelayed(()->{if(!closed&&!processing&&recording)endRecording();},60000);
  }
  Button action(String symbol,String description,int color){
@@ -151,7 +164,11 @@ public final class BubbleCapture extends Activity {
    if(min<=0)throw new IOException();audio=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,6400));
    if(closed)return; audio.startRecording();if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException();
    h.post(this::listening);
-   AudioSession session=new AudioSession(prefs);
+   AudioSession session=new AudioSession(prefs,stable->{
+    if(plan!=null&&recording&&!stopping&&!closed&&stable.length()>=16&&stable.length()<=600){
+     plan.preview(TermCorrections.apply(stable,corrections));
+    }
+   });
    pending=session;
    if(closed){session.close();return;}
    
@@ -206,10 +223,7 @@ public final class BubbleCapture extends Activity {
   if(raw.isEmpty()){fail("没听到有效文字",TRANSCRIBE,EMPTY_TRANSCRIPT,0);return;}
   recording=false;processing=true;stop.setEnabled(false);
   if(sr!=null){sr.destroy();sr=null;}
-  final String transcript=TermCorrections.apply(raw,TermCorrections.read(prefs.getString(TermCorrections.PREF,"[]")));
-  boolean enabled=prefs.getBoolean("clean",false);
-  String vocab=prefs.getString("vocab",""),url=prefs.getString("url",Setup.DS),key=prefs.getString("key",""),model=prefs.getString("model","");
-  boolean configured=Net.valid(url)&&!key.trim().isEmpty()&&!model.trim().isEmpty();
+  final String transcript=TermCorrections.apply(raw,corrections);
   String local=SpeechClean.clean(transcript);final String fallback=SpeechClean.fallback(transcript);
   if(!enabled||!configured||SpeechClean.ready(local,vocab)){
    finishResult(PolishResult.finish(transcript,enabled,configured,vocab,t->t));return;
@@ -219,16 +233,17 @@ public final class BubbleCapture extends Activity {
   h.postDelayed(()->finishResult(new PolishResult(fallback,"润色超时 · 本地整理").timed(startedAt)),18000);
   new Thread(()->{
    if(closed)return;
-   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab));
+   PolishResult result=PolishResult.finish(transcript,true,true,vocab,plan::finish);
    h.post(()->finishResult(result.timed(startedAt)));
   },"bubble-clean").start();
  }
  void finishResult(PolishResult result){if(closed||isFinishing()||delivered)return;
+  if(plan!=null)plan.close();
   result.log(this,task,true);
   PolishResult.publish(result.status);Setup.statusChanged();
   Toast.makeText(this,result.status,Toast.LENGTH_SHORT).show();
   Bubble bubble=Bubble.instance;
-  if(bubble!=null&&bubble.matches(token)){delivered=true;pendingDelivery=SpeechPunctuation.forInput(result.text,getIntent().getBooleanExtra("search",false));}
+  if(bubble!=null&&bubble.matches(token)){if(enabled)FamiliarTerms.learn(result.text);delivered=true;pendingDelivery=SpeechPunctuation.forInput(result.text,getIntent().getBooleanExtra("search",false));}
   finish();
  }
  void dispatchAfterStop(){
@@ -251,6 +266,6 @@ public final class BubbleCapture extends Activity {
   if(sr!=null){SpeechRecognizer r=sr;sr=null;try{r.cancel();r.destroy();}catch(RuntimeException ignored){}}
  }
  @Override protected void onStop(){if(!isFinishing()){if(!closed&&!failed&&!delivered)note(step,INTERRUPTED,0);finish();}super.onStop();if(delivered)dispatchAfterStop();}
- @Override protected void onDestroy(){closed=true;recording=false;releaseAudio();if(retryDialog!=null)retryDialog.dismiss();if(sr!=null){sr.cancel();sr.destroy();sr=null;}
+ @Override protected void onDestroy(){closed=true;if(plan!=null)plan.close();recording=false;releaseAudio();if(retryDialog!=null)retryDialog.dismiss();if(sr!=null){sr.cancel();sr.destroy();sr=null;}
   h.removeCallbacksAndMessages(null);if(delivered)dispatchAfterStop();if(!delivered&&Bubble.instance!=null)Bubble.instance.aborted(token);super.onDestroy();}
 }

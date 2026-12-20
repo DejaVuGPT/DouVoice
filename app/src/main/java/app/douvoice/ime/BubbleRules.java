@@ -1,5 +1,11 @@
 package app.douvoice.ime;
 final class BubbleRules {
+ // Ignore floating keyboards and transient zero-sized IME surfaces.
+ static int keyboardTop(int width,int height,int left,int top,int right,int bottom,int minTop){
+  if(width<=0||height<=0||top<minTop||top>=height||bottom<=top||bottom<height-height/8)return height;
+  int covered=Math.min(right,width)-Math.max(0,left);
+  return covered>=width*3/4?top:height;
+ }
  static int threshold(int mode,int slop){return mode==0?Math.max(1,slop*2/3):mode==2?slop*2:slop;}
  static float alpha(int level){return (100-clamp(level,0,80))/100f;}
  static int position(float fraction,int width,int size,int margin){return margin+Math.round(Math.max(0,Math.min(1,fraction))*Math.max(0,width-size-2*margin));}
@@ -27,6 +33,12 @@ final class BubbleRules {
  }
  static boolean retryAtFocusedEditor(boolean foreground,boolean textEditor,boolean commit,boolean safeSet){
   return foreground&&((textEditor&&commit)||safeSet);
+ }
+ static boolean directEntry(boolean eligible,boolean unchanged,boolean focused,boolean samePackage){
+  return eligible&&unchanged&&focused&&samePackage;
+ }
+ static boolean confirmedEmptyInsert(boolean refreshed,boolean sameTarget,boolean hint,CharSequence actual,String expected){
+  return refreshed&&sameTarget&&!hint&&actual!=null&&!expected.isEmpty()&&expected.contentEquals(actual);
  }
  static boolean emptyFieldFallback(boolean sameNode,boolean foreground,boolean safeType,boolean action,
                                    boolean initiallyEmpty,boolean stillEmpty,boolean composing) {

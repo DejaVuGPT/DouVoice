@@ -17,17 +17,20 @@ import android.view.Gravity;
 
 public final class Setup extends Activity {
  static final String DS="https://api.deepseek.com/chat/completions",OC="https://opencode.ai/inference/go/openai/v1/chat/completions",WH="https://api.openai.com/v1/audio/transcriptions";
- static SharedPreferences prefs(Context c){return c.getSharedPreferences("voice",Context.MODE_PRIVATE);}
+ static synchronized SharedPreferences prefs(Context c){
+  SharedPreferences p=c.getSharedPreferences("voice",Context.MODE_PRIVATE);
+  return p;
+ }
  LinearLayout base,box;TextView live;
  static java.lang.ref.WeakReference<Setup> open=new java.lang.ref.WeakReference<>(null);
  static void statusChanged(){Setup a=open.get();if(a!=null)a.sync();}
  TextView summary, lastPolish;Button draft,permissions;
  void sync(){
-  if(permissions!=null)permissions.setText(Bubble.instance==null||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED?"开启麦克风与无障碍权限":"权限管理");
+  if(permissions!=null)permissions.setText(Build.VERSION.SDK_INT<33?"权限与键盘设置":Bubble.instance==null||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED?"开启麦克风与无障碍权限":"权限管理");
   if(draft!=null)draft.setVisibility(BubbleCapture.recovery==null?8:0);
   if(lastPolish!=null)lastPolish.setText(PolishResult.last.isEmpty()?"尚未测试润色":"最近一次："+PolishResult.last);
   if(live!=null)live.setText(state());if(summary!=null)summary.setText(apiSummary(prefs(this)));}
- static String apiSummary(SharedPreferences p){return (p.getBoolean("cloud",false)?(Echo.URL.equals(p.getString("asr",WH))?"千问实时转写":"音频 API 转写"):"本机离线转写")+(p.getBoolean("clean",false)?(Net.GO_QWEN.equals(p.getString("model",""))?" · 千问 3.8 Flash 润色":" · AI 润色"):" · 只输出原文");}
+ static String apiSummary(SharedPreferences p){return (p.getBoolean("cloud",false)?(Echo.URL.equals(p.getString("asr",WH))?"千问实时转写":"音频 API 转写"):"本机离线转写")+(p.getBoolean("clean",false)?(" · "+p.getString("model","AI 润色")):" · 只输出原文");}
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  String state(){
   if(Build.VERSION.SDK_INT<33)return "悬浮球需要 Android 13 以上；仍可用语音键盘";
@@ -125,10 +128,12 @@ public final class Setup extends Activity {
   if("check".equals(panel)){header("权限管理");checkPanel();return;}
   banner();
   card();
+  if(Build.VERSION.SDK_INT>=33){
   Switch bubble=toggle("语音悬浮球",p.getBoolean("bubble",true));
   bubble.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("bubble",on).apply();if(on&&Bubble.instance==null){toast("请开启系统无障碍");openPanel("check");}else sync();});
   label("点球说话，点 ✓ 填入。没有输入框时，草稿会保留两分钟。",14,false);
   button("外观与手势",()->openPanel("bubble"));
+  }else label("此系统可使用豆豆语音键盘，请在权限管理中启用。",14,false);
   draft=button("复制未填入的草稿",this::clip);
   draft.setVisibility(BubbleCapture.recovery==null?8:0);
   card();label("服务与权限",18,true);
@@ -196,7 +201,7 @@ public final class Setup extends Activity {
  void preview(){if(Bubble.instance==null){toast("先开启系统无障碍");return;}Bubble.instance.preview();}
  void checkPanel(){
   card();live=label(state(),14,false);
-  button("开启系统无障碍",()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+  if(Build.VERSION.SDK_INT>=33)button("开启系统无障碍",()->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
   button("故障记录和导出",()->openPanel("diagnostics"));
   button("检查麦克风权限",()->{if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},4);else toast("麦克风已授权");});
 
@@ -204,12 +209,12 @@ public final class Setup extends Activity {
    label("保留常用键盘，只需允许麦克风并在无障碍中开启豆豆语音悬浮球。",14,false);
    return;
   }
-  card();label("备用语音键盘",18,true);label("用 Gboard 和悬浮球，不需要切换到这里。",14,false);
+  card();label("备用语音键盘",18,true);label("请先在系统设置启用豆豆语音键盘，再选择它进行听写。",14,false);
   button("打开系统键盘设置",()->startActivity(new Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)));
   button("切换键盘",()->getSystemService(InputMethodManager.class).showInputMethodPicker());
  }
  void diagnostics(){
-  card();label("保留最近 50 条失败、跳过或回退。只存在手机，不自动上传。",14,false);
+  card();label("保留最近 50 条填字、失败、跳过或回退记录。只存在手机，不自动上传。",14,false);
   button("导出诊断 TXT",()->{
    Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
     .putExtra(Intent.EXTRA_TITLE,"豆豆语音-诊断.txt");
@@ -280,46 +285,162 @@ public final class Setup extends Activity {
  void saveTerms(SharedPreferences p,LinearLayout rows,java.util.List<TermCorrections.Entry> entries){
   p.edit().putString(TermCorrections.PREF,TermCorrections.encode(entries)).apply();refreshTerms(p,rows);
  }
+ final class Picker {
+  final ModelCatalog catalog;
+  final Button provider,models;
+  final EditText secret;
+  final TextView hint;
+  int generation;
+  Picker(SharedPreferences p){
+   catalog=new ModelCatalog(p.getString("polishProfiles","[]"),p.getString("url",OC),p.getString("model",""),p.getString("key",""));
+   provider=button("",this::pickProvider);
+   secret=field("API Key", "",true,false);
+   secret.addTextChangedListener(new android.text.TextWatcher(){
+    public void beforeTextChanged(CharSequence s,int a,int b,int c){}
+    public void onTextChanged(CharSequence s,int a,int b,int c){generation++;}
+    public void afterTextChanged(android.text.Editable s){}
+   });
+   secret.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+   models=button("",this::pickModel);
+   hint=label("",13,false);
+   render();
+  }
+  void remember(){
+   String k=val(secret);
+   if(!catalog.active.key.isEmpty()&&!catalog.active.key.equals(k)){
+    catalog.active.choices.clear();catalog.active.select(catalog.active.model);
+   }
+   catalog.active.key=k;
+  }
+  void render(){
+   generation++;
+   ModelCatalog.Profile a=catalog.active;
+   provider.setText("接口    "+ModelCatalog.name(a.url));
+   secret.setText(a.key);
+   models.setText(a.model.isEmpty()?"选择模型":"模型    "+a.model);
+   hint.setText(a.key.isEmpty()?"填入该接口的 Key，再选择模型。":"切换模型会沿用此接口的 Key。");
+  }
+  void pickProvider(){
+   remember();
+   java.util.List<String> urls=new java.util.ArrayList<>(catalog.all.keySet());
+   String[] names=new String[urls.size()+1];
+   for(int i=0;i<urls.size();i++)names[i]=ModelCatalog.name(urls.get(i));
+   names[urls.size()]="+ 添加兼容接口";
+   new AlertDialog.Builder(Setup.this).setTitle("润色接口")
+    .setSingleChoiceItems(names,urls.indexOf(catalog.active.url),(dlg,i)->{
+     dlg.dismiss();
+     if(i==urls.size())enter(true);
+     else{catalog.use(urls.get(i));render();}
+    }).setNegativeButton("取消",null).show();
+  }
+  void enter(boolean address){
+   EditText input=new EditText(Setup.this);input.setSingleLine(true);
+   input.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+   input.setHint(address?"https://example.com/v1":"填写完整模型 ID");
+   AlertDialog dlg=new AlertDialog.Builder(Setup.this).setTitle(address?"接口地址或 Base URL":"手动填写模型")
+    .setView(input).setPositiveButton("使用",null).setNegativeButton("取消",null).show();
+   dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+    String s=val(input);
+    if(address){
+     s=ModelCatalog.endpoint(s);
+     if(s.isEmpty()||java.net.URI.create(s).getRawQuery()!=null){input.setError("请填写不含密钥和查询参数的 HTTPS 地址");return;}
+     catalog.use(s);
+    }else{
+     if(s.isEmpty()||s.length()>160){input.setError("请检查模型 ID");return;}
+     catalog.active.select(s);
+    }
+    dlg.dismiss();render();
+   });
+  }
+  void pickModel(){
+   remember();
+   if(catalog.active.choices.isEmpty())refreshModels();
+   else showChoices();
+  }
+  void showChoices(){
+   ModelCatalog.Profile a=catalog.active;
+   String[] items=a.choices.toArray(new String[0]);
+   AlertDialog.Builder b=new AlertDialog.Builder(Setup.this).setTitle("选择润色模型")
+    .setSingleChoiceItems(items,new java.util.ArrayList<>(a.choices).indexOf(a.model),(dlg,i)->{
+     a.select(items[i]);dlg.dismiss();render();
+    }).setNeutralButton("手动填写",(dlg,w)->enter(false)).setNegativeButton("取消",null);
+   if(!ModelCatalog.modelsUrl(a.url).isEmpty())b.setPositiveButton("刷新列表",(dlg,w)->refreshModels());
+   b.show();
+  }
+  void refreshModels(){
+   ModelCatalog.Profile a=catalog.active;
+   String key=a.key;
+   if(ModelCatalog.modelsUrl(a.url).isEmpty()||key.isEmpty()&&!OC.equals(a.url)){showChoices();return;}
+   int request=++generation;
+   hint.setText("正在获取模型…");
+   new Thread(()->{
+    java.util.List<String> ids=new java.util.ArrayList<>();
+    String error="";
+    try{ids.addAll(ModelCatalog.fetch(a.url,key));}
+    catch(Net.HttpError e){error=" HTTP "+e.code;}
+    catch(Exception ignored){}
+    String detail=error;
+    runOnUiThread(()->{
+     if(isFinishing()||isDestroyed()||request!=generation||a!=catalog.active||!key.equals(val(secret)))return;
+     if(ids.isEmpty()){
+      hint.setText("暂时无法获取模型"+detail+"，可手动填写。");toast("未获取到模型"+detail+"，可手动填写");
+     }else{
+      a.choices.clear();a.choices.addAll(ids);a.select(a.model);hint.setText("已获取 "+ids.size()+" 个模型");
+     }
+     if(hasWindowFocus())showChoices();
+    });
+   },"model-list").start();
+  }
+ }
  void apiPanel(SharedPreferences p){
-  card();label("语音转写",18,true);
-  Switch cloud=toggle("语音转写使用 API",p.getBoolean("cloud",false));
-  label("关闭时使用系统离线识别。千问会边说边上传音频和个人词表，取消无法撤回已上传内容。兼容模式在结束后上传录音。",13,false);
-  LinearLayout asrGroup=vertical();box.addView(asrGroup);box=asrGroup;
-  EditText asr=field("转写 URL（千问 WSS 或完整 HTTPS）",p.getString("asr",WH),false,false);
-  EditText am=field("转写模型",p.getString("am","whisper-1"),false,false);
-  EditText ak=field("转写 API Key",p.getString("ak",""),true,false);
-  button("Echo · 千问实时",()->{if(!Echo.URL.equals(val(asr)))ak.setText("");asr.setText(Echo.URL);am.setText(Echo.MODEL);cloud.setChecked(true);});
-  button("OpenAI · 录完转写",()->{if(!WH.equals(val(asr)))ak.setText("");asr.setText(WH);am.setText("whisper-1");cloud.setChecked(true);});
-  asrGroup.setVisibility(cloud.isChecked()?0:8);
-  cloud.setOnCheckedChangeListener((v,on)->asrGroup.setVisibility(on?0:8));
-  card();label("文字润色",18,true);
-  Switch clean=toggle("开启 AI 润色",p.getBoolean("clean",false));
-  label("先在本机去掉明显口吃，再整理重复表达和改口。润色服务只接收文字和词表。关闭后保留转写原文。",13,false);
+  card();
+  Switch clean=toggle("AI 润色",p.getBoolean("clean",false));
   LinearLayout polishGroup=vertical();box.addView(polishGroup);box=polishGroup;
-  EditText url=field("润色 URL（服务根地址或完整接口）",p.getString("url",DS),false,false);
-  EditText model=field("润色模型",p.getString("model","deepseek-flash"),false,false);
-  final EditText[] keyHolder=new EditText[1];
-  button("DeepSeek 官方预设",()->{if(!val(url).equals(DS))keyHolder[0].setText("");url.setText(DS);model.setText("deepseek-flash");});
-  button("OpenCode Go · Qwen3.8 Flash",()->{if(!Net.isGo(val(url)))keyHolder[0].setText("");url.setText(OC);model.setText(Net.GO_QWEN);});
-  button("OpenCode Go · DeepSeek 1214",()->{if(!Net.isGo(val(url)))keyHolder[0].setText("");url.setText(OC);model.setText(Net.GO_DEEPSEEK);});
-  EditText key=keyHolder[0]=field("润色 API Key",p.getString("key",""),true,false);
+  Picker picker=new Picker(p);
+  label("完整句子可提前润色，取消无法撤回已发送的文字。",12,false);
   polishGroup.setVisibility(clean.isChecked()?0:8);
   clean.setOnCheckedChangeListener((v,on)->polishGroup.setVisibility(on?0:8));
-  card();label("个人词表",18,true);
-  label("启用千问实时转写或 AI 润色后，词表会随请求发给对应服务。",13,false);
-  EditText vocab=field("每行一个术语",p.getString("vocab",""),false,true);
-  button("保存两套 API 设置",()->{
-   if(cloud.isChecked()&&(!Echo.valid(val(asr),val(am),val(ak)))){toast("请检查转写地址、模型及千问 Key");return;}
-   if(clean.isChecked()&&Net.valid(val(url))){
-    String u=val(url).replaceFirst("/+$","");
-    if(u.matches("https://[^/?#]+(/v1)?"))url.setText(u+"/chat/completions");
-   }
-   if(clean.isChecked()&&(!Net.valid(val(url))||val(model).isEmpty()||val(key).isEmpty())){toast("请填写有效的润色地址、模型和 Key");return;}
-   if(changedHost(p.getString("asr",WH),val(asr),p.getString("ak",""),val(ak))||
-      changedHost(p.getString("url",DS),val(url),p.getString("key",""),val(key))){toast("接口域名已变，请清空旧 Key，再输入新服务的 Key");return;}
+  card();
+  Button asrButton=button("语音转写    "+(p.getBoolean("cloud",false)?(Echo.URL.equals(p.getString("asr",WH))?"千问实时":"音频 API"):"离线"),()->{});
+  LinearLayout details=vertical();box.addView(details);details.setVisibility(8);
+  asrButton.setOnClickListener(v->details.setVisibility(details.getVisibility()==0?8:0));
+  box=details;
+  Switch cloud=toggle("云端转写",p.getBoolean("cloud",false));
+  label("千问实时上传音频和词表。兼容模式在结束后上传录音。关闭后使用本机识别。",13,false);
+  LinearLayout asrGroup=vertical();box.addView(asrGroup);box=asrGroup;
+  EditText asr=field("转写 URL",p.getString("asr",WH),false,false);
+  EditText am=field("转写模型",p.getString("am","whisper-1"),false,false);
+  EditText ak=field("转写 API Key",p.getString("ak",""),true,false);
+  java.util.Map<String,String[]> audio=new java.util.HashMap<>();
+  java.util.function.Consumer<String> change=target->{
+   String old=val(asr);
+   if(old.equals(target))return;
+   if(!changedHost(p.getString("asr",WH),old,p.getString("ak",""),val(ak)))
+    audio.put(old,new String[]{val(am),val(ak)});
+   String[] saved=audio.get(target);
+   asr.setText(target);am.setText(saved!=null?saved[0]:target.equals(WH)?"whisper-1":Echo.MODEL);
+   ak.setText(saved!=null?saved[1]:"");
+  };
+  button("千问实时",()->change.accept(Echo.URL));
+  button("OpenAI 录完转写",()->change.accept(WH));
+  asrGroup.setVisibility(cloud.isChecked()?0:8);
+  cloud.setOnCheckedChangeListener((v,on)->asrGroup.setVisibility(on?0:8));
+  card();
+  Button terms=button("个人词表",()->{});
+  LinearLayout words=vertical();box.addView(words);words.setVisibility(8);box=words;
+  terms.setOnClickListener(v->words.setVisibility(words.getVisibility()==0?8:0));
+  EditText vocab=field("每行一个术语，随转写或润色请求发送",p.getString("vocab",""),false,true);
+  box=base;
+  Button confirm=button("保存",()->{
+   picker.remember();
+   ModelCatalog.Profile a=picker.catalog.active;
+   if(clean.isChecked()&&(a.model.isEmpty()||a.key.isEmpty())){toast("请填写润色 Key 并选择模型");return;}
+   if(cloud.isChecked()&&!Echo.valid(val(asr),val(am),val(ak))){details.setVisibility(0);toast("请检查语音转写配置");return;}
+   if(changedHost(p.getString("asr",WH),val(asr),p.getString("ak",""),val(ak))){details.setVisibility(0);toast("转写域名已变化，请更换对应的 Key");return;}
    p.edit().putBoolean("cloud",cloud.isChecked()).putBoolean("clean",clean.isChecked()).putString("asr",val(asr)).putString("am",val(am)).putString("ak",val(ak))
-    .putString("url",val(url)).putString("model",val(model)).putString("key",val(key)).putString("vocab",val(vocab)).apply();
-   toast("设置已保存");finish();
+    .putString("polishProfiles",picker.catalog.save()).putString("url",a.url).putString("model",a.model).putString("key",a.key).putString("vocab",val(vocab)).apply();
+   finish();
   });
+  confirm.setText("确认");
  }
 }

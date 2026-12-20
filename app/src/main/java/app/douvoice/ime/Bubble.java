@@ -48,7 +48,16 @@ public final class Bubble extends AccessibilityService {
  boolean editableNode(AccessibilityNodeInfo n){return n!=null&&n.isEditable()&&!privateNode(n)&&n.isEnabled()&&n.isVisibleToUser();}
  boolean textNode(AccessibilityNodeInfo n){return editableNode(n)&&n.isFocused();}
  EditorInfo editor(){return Build.VERSION.SDK_INT>=33&&hook!=null&&hook.getCurrentInputStarted()?hook.getCurrentInputEditorInfo():null;}
- AccessibilityNodeInfo focused(){return findFocus(AccessibilityNodeInfo.FOCUS_INPUT);}
+ java.util.List<AccessibilityWindowInfo> windows(){
+  try{
+   java.util.List<AccessibilityWindowInfo> list=getWindows();
+   if(list!=null)return list;
+  }catch(RuntimeException ignored){}
+  return java.util.Collections.emptyList();
+ }
+ AccessibilityNodeInfo focused(){
+  try{return findFocus(AccessibilityNodeInfo.FOCUS_INPUT);}catch(RuntimeException ignored){return null;}
+ }
  AccessibilityNodeInfo focusedIn(int window){
   if(window<0)return null;
   AccessibilityNodeInfo n=focused();
@@ -56,17 +65,18 @@ public final class Bubble extends AccessibilityService {
   release(n);
   // The accessibility overlay / keyboard can temporarily own the global focus.
   // Inspect the input focus only inside the one foreground application window.
-  for(AccessibilityWindowInfo w:getWindows())if(w.getId()==window&&w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION){
-   AccessibilityNodeInfo root=w.getRoot();
+  for(AccessibilityWindowInfo w:windows())if(w.getId()==window&&w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION){
+   AccessibilityNodeInfo root=null;
+   try{root=w.getRoot();}catch(RuntimeException ignored){return null;}
    if(root==null)return null;
-   try{return root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);}finally{release(root);}
+   try{return root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);}catch(RuntimeException ignored){return null;}finally{release(root);}
   }
   return null;
  }
  boolean supported(EditorInfo e, AccessibilityNodeInfo n){return e!=null&&VoiceIme.accepts(e.inputType)&&!privateNode(n);}
  int activeWindow(){
   int id=-1;
-  for(AccessibilityWindowInfo w:getWindows())if(w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION){
+  for(AccessibilityWindowInfo w:windows())if(w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION){
    if(w.isFocused())return w.getId();
    if(w.isActive())id=w.getId();
   }
@@ -79,8 +89,12 @@ public final class Bubble extends AccessibilityService {
     n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT);
  }
  int imeTop(int fallback){
-  for(AccessibilityWindowInfo w:getWindows())if(w.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){Rect r=new Rect();w.getBoundsInScreen(r);return r.top;}
-  return fallback;
+  int width=getResources().getDisplayMetrics().widthPixels,limit=fallback;
+  for(AccessibilityWindowInfo w:windows())if(w.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){
+   Rect r=new Rect();w.getBoundsInScreen(r);
+   limit=Math.min(limit,BubbleRules.keyboardTop(width,fallback,r.left,r.top,r.right,r.bottom,dp(110)));
+  }
+  return limit;
  }
  void preview(){previewUntil=SystemClock.uptimeMillis()+6500;schedule();h.postDelayed(this::schedule,6600);}
  void refresh(){
@@ -173,14 +187,14 @@ public final class Bubble extends AccessibilityService {
   h.postDelayed(()->{if(matches(token)&&!captureReady){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);cancel();schedule();toast("录音卡片未打开，请再点一下");}},2200);
   int y=params==null?dp(150):params.y,x=params==null?dp(10):params.x;hide();
   try{startActivity(new Intent(this,BubbleCapture.class).putExtra("task",task).putExtra("token",token).putExtra("y",y)
-    .putExtra("x",x).putExtra("search",target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));}
+    .putExtra("x",x).putExtra("style",PolishPlan.style(originalPackage,target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH)).putExtra("search",target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));}
   catch(RuntimeException ex){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);cancel();schedule();toast("系统不允许打开录音卡片");}
  }
  void captureStarted(int token){if(matches(token))captureReady=true;}
  boolean matches(int token){return busy&&seq==token&&Setup.prefs(this).getBoolean("bubble",true);}
  void cancel(){++seq;busy=false;release(origin);origin=null;originalPackage=null;}
  void aborted(int token){if(matches(token)){cancel();schedule();}}
- void deliver(int token,String value,long task){if(matches(token))h.postDelayed(()->insert(token,value,0,task),110);else VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);}
+ void deliver(int token,String value,long task){if(matches(token))h.postDelayed(()->insert(token,value,0,task),40);else VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);}
  void insert(int token,String value,int attempt,long task){
   if(!matches(token)){VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);return;}
   if(getSystemService(KeyguardManager.class).isKeyguardLocked()){VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);cancel();schedule();return;}
@@ -188,6 +202,11 @@ public final class Bubble extends AccessibilityService {
   int foreground=activeWindow();
   boolean sameWindow=foreground>=0&&foreground==originalWindow;
   AccessibilityNodeInfo n=sameWindow?focusedIn(foreground):null;
+  // A global focus lookup can lag the original view after closing the recording card.
+  if(n==null&&sameWindow&&origin!=null){
+   try{if(origin.refresh()&&textNode(origin)&&origin.getWindowId()==foreground)
+    n=AccessibilityNodeInfo.obtain(origin);}catch(RuntimeException ignored){}
+  }
   boolean sameNode=textNode(n)&&origin!=null&&origin.equals(n)&&n.getWindowId()==originalWindow&&
      originalPackage!=null&&originalPackage.equals(nodePackage(n));
   boolean otherEditor=n!=null&&n.isFocused()&&n.isEditable()&&!sameNode&&origin!=null;
@@ -213,23 +232,38 @@ public final class Bubble extends AccessibilityService {
   boolean sameEditor=e!=null&&hook!=null&&originalSession>=0&&!otherEditor&&
     BubbleRules.target(supported(e,n),sameWindow,originalPackage,e.packageName,originalField,e.fieldId,
     origin!=null,sameNode,hook.session==originalSession,selA,selB,hook.a,hook.b,hook.compA);
-  boolean sent=false,dispatched=false;
-  if(sameEditor&&hook.getCurrentInputConnection()!=null){
-   // This API returns void. Do not retry or use a second route once dispatched.
-   dispatched=true;
-   try{hook.getCurrentInputConnection().commitText(value,1,null);sent=true;}catch(RuntimeException ignored){}
-  }
-  if(!dispatched&&originalPackage!=null&&attempt<15){
-   release(n);h.postDelayed(()->insert(token,value,attempt+1,task),100);return;
-  }
   boolean knownEditor=originalTextEditor&&(e==null||supported(e,n)&&originalPackage!=null&&originalPackage.equals(e.packageName));
   boolean allowedEditor=e==null||supported(e,n)&&originalPackage!=null&&originalPackage.equals(e.packageName);
   boolean action=sameNode&&nodeAllowsEntry(n,knownEditor);
-  boolean canSet=!dispatched&&BubbleRules.emptyFieldFallback(sameNode,sameWindow,allowedEditor,action,
+  boolean canSet=BubbleRules.emptyFieldFallback(sameNode,sameWindow,allowedEditor,action,
      originalEmpty,sameNode&&empty(n)&&BubbleRules.noNewSelection(selA,selB,n.getTextSelectionStart(),n.getTextSelectionEnd())&&
      (hook==null||BubbleRules.noNewSelection(selA,selB,hook.a,hook.b)),hook!=null&&hook.compA>=0);
-  if(canSet){Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
-   try{sent=n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT.getId(),args);}catch(RuntimeException ignored){}
+  // Only replace a freshly rechecked, still empty, original field.
+  boolean sent=false,dispatched=false;
+  if(canSet){
+   try{
+    boolean fresh=n.refresh()&&empty(n)&&nodeAllowsEntry(n,knownEditor)&&
+      BubbleRules.noNewSelection(selA,selB,n.getTextSelectionStart(),n.getTextSelectionEnd());
+    canSet=BubbleRules.directEntry(canSet,fresh,n.isFocused(),originalPackage.equals(nodePackage(n))&&
+       n.getWindowId()==originalWindow&&activeWindow()==originalWindow);
+   }catch(RuntimeException ex){canSet=false;}
+   if(!canSet){release(n);n=null;sameEditor=false;}
+  }
+  if(canSet){
+   Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+   try{sent=n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);}
+   catch(RuntimeException ex){dispatched=true;}
+  }
+  if(!sent&&!dispatched&&sameEditor&&hook.getCurrentInputConnection()!=null){
+   dispatched=true;
+   try{hook.getCurrentInputConnection().commitText(value,1,null);sent=true;}catch(RuntimeException ignored){}
+  }
+  if(!sent&&!dispatched&&originalPackage!=null&&attempt<15){
+   release(n);h.postDelayed(()->insert(token,value,attempt+1,task),100);return;
+  }
+  if(sent){
+   if(originalEmpty&&sameNode&&n!=null)verifyInsert(AccessibilityNodeInfo.obtain(n),value,task,originalPackage,originalWindow,dispatched);
+   else VoiceJournal.add(this,task,true,INSERT,WRITE_REQUESTED,0);
   }
   release(n);
   if(!sent)VoiceJournal.add(this,task,true,INSERT,originalPackage==null?TARGET_UNAVAILABLE:dispatched||canSet?INPUT_REJECTED:TARGET_CHANGED,
@@ -244,6 +278,25 @@ public final class Bubble extends AccessibilityService {
     toast("未填入。请点回原输入框，再点悬浮球填入");
    }else toast("未填入，草稿已暂存 2 分钟，可在豆豆语音复制");
   }
+ }
+ void verifyInsert(AccessibilityNodeInfo field,String value,long task,String pkg,int window,boolean viaIme){
+  final int generation=seq+1; // cancel() releases this capture immediately after scheduling.
+  h.postDelayed(()->{
+   boolean confirmed=false,blank=false;
+   try{
+    boolean fresh=!getSystemService(KeyguardManager.class).isKeyguardLocked()&&activeWindow()==window&&field.refresh();
+    boolean same=fresh&&editableNode(field)&&field.getWindowId()==window&&pkg.equals(nodePackage(field));
+    if(same){
+     confirmed=BubbleRules.confirmedEmptyInsert(fresh,same,field.isShowingHintText(),field.getText(),value);
+     blank=textNode(field)&&empty(field);
+    }
+   }catch(RuntimeException ignored){}finally{release(field);}
+   VoiceJournal.add(this,task,true,INSERT,confirmed?WRITE_CONFIRMED:blank?WRITE_EMPTY:WRITE_REQUESTED,viaIme?10:9);
+   if(blank&&!busy&&instance==this&&seq==generation){
+    BubbleCapture.stash(value);
+    toast("输入框仍为空，草稿已暂存，可在豆豆语音复制");
+   }
+  },450);
  }
  void clearRetry(){retryText=null;retryPackage=null;retryTask=0;retryUntil=0;}
  void retryCurrent(AccessibilityNodeInfo n,EditorInfo e,int window){

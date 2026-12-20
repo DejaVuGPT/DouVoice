@@ -16,7 +16,8 @@ class PlanSmoke{
   try(PolishPlan p=new PolishPlan(t->{both.countDown();ok(both.await(2,TimeUnit.SECONDS));return t;})){
    p.preview(a);ok(p.finish(a+b).equals(a+b));
   }
-  String longer=(a+b).repeat(5);
+  ok(PolishPlan.split((a+b).repeat(5))<0);
+  String longer=a.repeat(4)+b.repeat(6);
   ok(PolishPlan.split(longer)>0&&PolishPlan.split(longer+"不是这样的")<0);
   ok(PolishPlan.style("com.tencent.mm",false).contains("聊天"));
   ok(PolishPlan.style(null,true).contains("搜索"));

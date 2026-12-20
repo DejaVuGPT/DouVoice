@@ -24,12 +24,16 @@ final class PolishPlan implements AutoCloseable {
    default:return "";
   }
  }
+ static boolean safeTail(String head,String tail){
+  return tail.matches("(?s)^(另外|此外|还有一件事|第二点|第三点|最后一件事|再说|然后再|接下来).*")&&
+    !REVISE.matcher(tail).find()&&!tail.contains(head.substring(0,Math.min(6,head.length())));
+ }
  static int split(String text){
   if(text.length()<140||REVISE.matcher(text).find())return -1;
   int mid=text.length()/2;
   for(int i=0;i<=mid-45;i++){
    for(int end:new int[]{mid-i,mid+i}){
-    if("。！？".indexOf(text.charAt(end-1))>=0)return end;
+    if("。！？".indexOf(text.charAt(end-1))>=0&&safeTail(text.substring(0,end),text.substring(end)))return end;
    }
   }
   return -1;
@@ -59,7 +63,7 @@ final class PolishPlan implements AutoCloseable {
   }
   int cut=split(text);
   if(first!=null&&text.startsWith(head)&&text.length()-head.length()>=12&&!REVISE.matcher(text).find()
-    &&!text.substring(head.length()).startsWith(head.substring(0,Math.min(6,head.length())))){
+    &&safeTail(head,text.substring(head.length()))){
    cut=head.length();
   }else if(first!=null){first.cancel(true);first=null;}
   if(cut<0)return edit(text);
