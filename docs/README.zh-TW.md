@@ -2,7 +2,7 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
-[下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases)
+[下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases) · [更新日誌](../CHANGELOG.md)
 
 ## 標準版與 Plus
 

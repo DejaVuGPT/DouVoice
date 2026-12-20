@@ -2,7 +2,7 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
-[Descargar el APK de la comunidad (Releases)](https://github.com/DejaVuGPT/DouVoice/releases)
+[Descargar el APK de la comunidad (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Registro de cambios (chino)](../CHANGELOG.md)
 
 ## Versión estándar y Plus
 
