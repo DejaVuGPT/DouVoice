@@ -4,13 +4,20 @@
 
 [Descargar el APK de la comunidad (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Registro de cambios (chino)](../CHANGELOG.md)
 
+## Novedades de la versión 0.1.44
+
+- **Una sola revisión de la transcripción completa.** DouVoice distingue las repeticiones de los detalles añadidos, las correcciones y el énfasis deliberado. Ajusta la redacción y la puntuación sin cambiar cifras, unidades, negaciones ni el orden de los pasos. No añade un punto a las frases cortas por defecto.
+- **Sin borradores a medias ni avisos de éxito.** Si falla la revisión, DouVoice conserva el borrador completo preparado en el dispositivo o, si hace falta, la transcripción original. El diagnóstico sigue disponible.
+- **Panel de grabación movible.** Toca el botón flotante para dictar o mantenlo pulsado tres segundos para iniciar una grabación local. Solo Plus permite extraer texto de una captura con un toque doble.
+- **Opciones de razonamiento propias del modelo.** Solo se muestran las opciones compatibles con el servicio y el modelo elegidos. Si no hay opciones, se usan los valores del proveedor.
+
 ## Versiones estándar y Plus
 
 **0.1.44, versión comunitaria de prueba: Java y Kotlin funcionan igual en Android.** Recomendamos Java estándar por su descarga más pequeña. Plus añade la extracción de texto de capturas con un doble toque en Android 14 o posterior (ARM64).
 
 [Java y Kotlin: instalación y compilación](BUILD-CHOICE-0.1.44.md)
 
-**0.1.44** conserva el dictado, la revisión con IA y la grabación local, sin biblioteca OCR ni permiso para capturar ventanas. **0.1.44 Plus** añade la extracción de texto con un toque doble en móviles ARM64 con Android 14 o posterior. Incluye [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) para reconocer texto en chino e inglés sin conexión. La biblioteca detecta bloques, líneas y posiciones; DouVoice muestra texto para copiar, sin traducir ni reescribir. DouVoice no guarda ni sube la captura. Google puede recibir métricas de uso y rendimiento, según sus [condiciones y privacidad](https://developers.google.com/ml-kit/terms). La espera de la revisión ya no depende de cuánto dure la grabación.
+**La versión estándar** conserva el dictado, la revisión con IA y la grabación local, sin biblioteca OCR ni permiso para capturar ventanas. **Plus** añade la extracción de texto con un toque doble en móviles ARM64 con Android 14 o posterior. Incluye [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) para reconocer texto en chino e inglés sin conexión. La biblioteca detecta bloques, líneas y posiciones; DouVoice muestra texto para copiar, sin traducir ni reescribir. DouVoice no guarda ni sube la captura. Google puede recibir métricas de uso y rendimiento, según sus [condiciones y privacidad](https://developers.google.com/ml-kit/terms). La espera de la revisión ya no depende de cuánto dure la grabación.
 
 **DouVoice es un método de entrada por voz con IA para Android.** Permite dictar informes de errores, pasos de prueba y notas técnicas en vez de teclearlos en el teléfono. También sirve para notas y mensajes del día a día.
 
