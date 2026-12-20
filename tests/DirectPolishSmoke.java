@@ -77,6 +77,6 @@ public final class DirectPolishSmoke {
    }
   }
   System.out.println("PASS one whole mock model request merges repeated quantity and preserves new conditions at both efforts");
-  System.out.println("PASS real production polish routes through Android URLConnection: exact auth, POST, JSON, timeouts, no retry and probe");
+  System.out.println("PASS real production polish routes through Android URLConnection: exact auth, POST, JSON, timeouts, no HTTP replay and probe");
  }
 }

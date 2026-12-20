@@ -1,0 +1,948 @@
+package app.douvoice.ime
+
+import app.douvoice.ime.VoiceJournal.Step.*
+import app.douvoice.ime.VoiceJournal.Reason.*
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.InputMethod
+import android.app.KeyguardManager
+import android.content.Intent
+import android.content.SharedPreferences
+import android.graphics.*
+import android.os.*
+import android.view.*
+import android.view.accessibility.*
+import android.view.inputmethod.EditorInfo
+import android.widget.*
+
+class Bubble : AccessibilityService() {
+    companion object {
+        @JvmField var instance: Bubble? = null
+    }
+
+    private val h = Handler(Looper.getMainLooper())
+    private var queued = false
+    private var busy = false
+    private var captureReady = false
+    private var localRecording = false
+    private var localRecordingReady = false
+    private var seq = 0
+    private var localRecordId = 0
+    private var previewUntil = 0L
+    private val hold = BubbleGesture()
+    private var holdWindow = -1
+    private val screenTap = ScreenTap()
+    private var screenId = 0
+    private var screenWindow = -1
+    private var screenReading = false
+    private var wm: WindowManager? = null
+    private var params: WindowManager.LayoutParams? = null
+    private var dot: ImageButton? = null
+    private var origin: AccessibilityNodeInfo? = null
+    private var originalPackage: String? = null
+    private var originalWindow = 0
+    private var originalField = 0
+    private var selA = 0
+    private var selB = 0
+    private var originalSession = 0L
+    private var originalEmpty = false
+    private var draftLength = -1
+    private var originalTextEditor = false
+    private var focusRequested = false
+    private var focusAccepted = false
+    private var hook: Hook? = null
+    private var retryText: String? = null
+    private var retryPackage: String? = null
+    private var retryWindow = -1
+    private var retryOrigin: AccessibilityNodeInfo? = null
+    private var retryTask = 0L
+    private var retryUntil = 0L
+    private var dragging = false
+    @JvmField var state = "服务尚未连接"
+
+    private val update = Runnable {
+        queued = false
+        val before = state
+        refresh()
+        if (state != before) Setup.statusChanged()
+    }
+
+    private val delayedTap = Runnable {
+        val window = screenTap.takeSingle()
+        if (window >= 0 && window == activeWindow() && dot != null && screenAllowed(window)) dot?.performClick()
+    }
+
+    private val holdTimer = Runnable {
+        if (hold.timer(SystemClock.uptimeMillis()) == BubbleGesture.Outcome.RECORD) beginLocalRecording(true)
+    }
+
+    private val changes = SharedPreferences.OnSharedPreferenceChangeListener { p, k ->
+        if (k == "bubble" && !p.getBoolean(k, false)) {
+            cancel()
+            cancelScreenTap()
+            clearScreen()
+        }
+        if (k == "bubble" || k == "pin" || k == "left" || k == "horizontal" || k == "glyph" ||
+            k == "transparency" || k == "height" || k == BubbleRules.DIAMETER_KEY || k == BubbleRules.LEGACY_SIZE_KEY) schedule()
+    }
+
+    private inner class Hook : InputMethod(this@Bubble) {
+        var a = -1
+        var b = -1
+        var compA = -1
+        var compB = -1
+        var session = 0L
+
+        override fun onStartInput(e: EditorInfo, restarting: Boolean) {
+            super.onStartInput(e, restarting)
+            session++
+            a = e.initialSelStart
+            b = e.initialSelEnd
+            compA = -1
+            compB = -1
+            schedule()
+        }
+
+        override fun onFinishInput() {
+            super.onFinishInput()
+            session++
+            a = -1
+            b = -1
+            compA = -1
+            compB = -1
+            schedule()
+        }
+
+        override fun onUpdateSelection(x: Int, y: Int, na: Int, nb: Int, ca: Int, cb: Int) {
+            a = na
+            b = nb
+            compA = ca
+            compB = cb
+        }
+    }
+
+    override fun onCreateInputMethod(): InputMethod = Hook().also { hook = it }
+
+    override fun onServiceConnected() {
+        instance = this
+        wm = getSystemService(WindowManager::class.java)
+        state = "无障碍已连接"
+        Setup.prefs(this).registerOnSharedPreferenceChangeListener(changes)
+        Setup.statusChanged()
+        schedule()
+        h.postDelayed(::schedule, 300)
+    }
+
+    override fun onAccessibilityEvent(e: AccessibilityEvent?) { schedule() }
+
+    fun schedule() {
+        if (!queued) {
+            queued = true
+            h.postDelayed(update, 16)
+        }
+    }
+
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        schedule()
+    }
+
+    override fun onInterrupt() {
+        cancel()
+        clearScreen()
+        hide()
+    }
+
+    override fun onDestroy() {
+        Setup.prefs(this).unregisterOnSharedPreferenceChangeListener(changes)
+        clearRetry()
+        cancel()
+        clearScreen()
+        hide()
+        h.removeCallbacksAndMessages(null)
+        if (instance === this) instance = null
+        Setup.statusChanged()
+        super.onDestroy()
+    }
+
+    private fun release(n: AccessibilityNodeInfo?) {
+        if (n != null && Build.VERSION.SDK_INT < 33) n.recycle()
+    }
+
+    private fun privateNode(n: AccessibilityNodeInfo?) =
+        n != null && (n.isPassword || Build.VERSION.SDK_INT >= 34 && n.isAccessibilityDataSensitive)
+
+    private fun editableNode(n: AccessibilityNodeInfo?) =
+        n != null && n.isEditable && !privateNode(n) && n.isEnabled && n.isVisibleToUser
+
+    private fun textNode(n: AccessibilityNodeInfo?) = n != null && editableNode(n) && n.isFocused
+
+    private fun editor(): EditorInfo? = hook?.takeIf { Build.VERSION.SDK_INT >= 33 && it.currentInputStarted }
+        ?.currentInputEditorInfo
+
+    private fun windows(): List<AccessibilityWindowInfo> = try { getWindows() ?: emptyList() }
+        catch (_: RuntimeException) { emptyList() }
+
+    private fun focused(): AccessibilityNodeInfo? = try { findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+        catch (_: RuntimeException) { null }
+
+    private fun focusedIn(window: Int): AccessibilityNodeInfo? {
+        if (window < 0) return null
+        val n = focused()
+        if (n != null && n.windowId == window && (textNode(n) || n.isPassword)) return n
+        release(n)
+        // The overlay / keyboard can temporarily own global focus. Inspect only the foreground application.
+        for (w in windows()) if (w.id == window && w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+            val root = try { w.root } catch (_: RuntimeException) { return null }
+            if (root == null) return null
+            return try { root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+            catch (_: RuntimeException) { null }
+            finally { release(root) }
+        }
+        return null
+    }
+
+    private fun supported(e: EditorInfo?, n: AccessibilityNodeInfo?) =
+        e != null && VoiceIme.accepts(e.inputType) && !privateNode(n)
+
+    private fun activeWindow(): Int {
+        var id = -1
+        for (w in windows()) if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+            if (w.isFocused) return w.id
+            if (w.isActive) id = w.id
+        }
+        return id
+    }
+
+    private fun nodePackage(n: AccessibilityNodeInfo?) = n?.packageName?.toString()
+    private fun empty(n: AccessibilityNodeInfo?) = n != null && (n.isShowingHintText || android.text.TextUtils.isEmpty(n.text))
+
+    private fun nodeAllowsEntry(n: AccessibilityNodeInfo?, matchingTextEditor: Boolean) =
+        n != null && BubbleRules.customTextNode(textNode(n), matchingTextEditor, n.inputType, VoiceIme.accepts(n.inputType)) &&
+            n.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT)
+
+    private fun ownWindow(id: Int): Boolean {
+        if (id < 0) return false
+        for (w in windows()) if (w.id == id) {
+            var root: AccessibilityNodeInfo? = null
+            return try { root = w.root; packageName == nodePackage(root) }
+            catch (_: RuntimeException) { false }
+            finally { release(root) }
+        }
+        return false
+    }
+
+    private fun imeTop(fallback: Int): Int {
+        val width = resources.displayMetrics.widthPixels
+        var limit = fallback
+        for (w in windows()) if (w.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD) {
+            val r = Rect()
+            w.getBoundsInScreen(r)
+            limit = minOf(limit, BubbleRules.keyboardTop(width, fallback, r.left, r.top, r.right, r.bottom, dp(110)))
+        }
+        return limit
+    }
+
+    fun preview() {
+        previewUntil = SystemClock.uptimeMillis() + 6500
+        schedule()
+        h.postDelayed(::schedule, 6600)
+    }
+
+    private fun locked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
+    private fun dp(n: Int) = Math.round(resources.displayMetrics.density * n)
+    private fun ballSize(p: SharedPreferences) = dp(Setup.bubbleDiameter(p))
+
+    private fun refresh() {
+        val manager = wm ?: return
+        val preview = SystemClock.uptimeMillis() < previewUntil
+        val p = Setup.prefs(this)
+        if ((!p.getBoolean("bubble", true) && !preview) || busy || localRecording || screenReading || ScreenTextBridge.previewing() || locked()) {
+            state = if (localRecording) "正在本地录音" else if (busy) "正在录音或整理" else "悬浮球已关闭或屏幕锁定"
+            hide()
+            return
+        }
+        if (Build.VERSION.SDK_INT < 33 && !preview) {
+            state = "悬浮球需要 Android 13 或以上"
+            hide()
+            return
+        }
+        val info = editor()
+        val n = focused()
+        val secure = privateNode(n) || info != null && !VoiceIme.accepts(info.inputType) && info.inputType != 0
+        val show = BubbleRules.show(preview, secure, p.getBoolean("pin", true), supported(info, n), textNode(n))
+        release(n)
+        if (!show) {
+            state = if (secure) "敏感或非文字输入框已隐藏" else "已连接 · 等待文字输入框"
+            hide()
+            return
+        }
+        val gravity = Gravity.TOP or Gravity.LEFT
+        val d = resources.displayMetrics
+        val size = ballSize(p)
+        val bottom = BubbleRules.bottom(d.heightPixels, imeTop(d.heightPixels), size, dp(8), dp(46))
+        val y = BubbleRules.clamp(Math.round(d.heightPixels * p.getFloat("height", .68f)), dp(48), bottom)
+        if (dragging || hold.pending()) return
+        val x = BubbleRules.position(p.getFloat("horizontal", if (p.getBoolean("left", false)) 0f else 1f), d.widthPixels, size, dp(8))
+        val oldDot = dot
+        if (oldDot != null) {
+            oldDot.setImageResource(Setup.glyph(p))
+            if (!oldDot.isPressed) oldDot.alpha = BubbleRules.alpha(p.getInt("transparency", 45))
+            val a = params ?: return
+            if (a.x != x || a.y != y || a.width != size || a.height != size || a.gravity != gravity) {
+                a.x = x
+                a.y = y
+                a.width = size
+                a.height = size
+                a.gravity = gravity
+                try { manager.updateViewLayout(oldDot, a) }
+                catch (_: RuntimeException) {
+                    hide()
+                    state = "系统拒绝调整悬浮球位置"
+                    return
+                }
+            }
+            state = "悬浮球已显示"
+            return
+        }
+        val v = object : ImageButton(this) {
+            private val ring = Paint(Paint.ANTI_ALIAS_FLAG)
+            override fun onDraw(canvas: Canvas) {
+                super.onDraw(canvas)
+                if (!hold.pending()) return
+                val inset = dp(5).toFloat()
+                val angle = 360 * hold.fraction(SystemClock.uptimeMillis())
+                ring.style = Paint.Style.STROKE
+                ring.strokeWidth = dp(6).toFloat()
+                ring.strokeCap = Paint.Cap.ROUND
+                ring.color = 0xD3222C32.toInt()
+                canvas.drawOval(inset, inset, width - inset, height - inset, ring)
+                ring.strokeWidth = dp(4).toFloat()
+                ring.color = 0xFFFF5264.toInt()
+                if (angle > 0) canvas.drawArc(inset, inset, width - inset, height - inset, -90f, angle, false, ring)
+                postInvalidateOnAnimation()
+            }
+        }
+        v.setImageResource(Setup.glyph(p))
+        v.alpha = BubbleRules.alpha(p.getInt("transparency", 45))
+        v.scaleType = ImageView.ScaleType.FIT_CENTER
+        v.setPadding(0, 0, 0, 0)
+        v.setBackgroundColor(Color.TRANSPARENT)
+        v.contentDescription = if (ScreenTextBridge.available()) "单击听写，快速双击截屏取字，按住三秒本地录音"
+            else "单击听写，按住三秒本地录音"
+        v.setOnClickListener { begin() }
+        v.setOnLongClickListener { beginLocalRecording(false); true }
+        v.setOnTouchListener(Drag())
+        val a = WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT)
+        a.gravity = gravity
+        a.x = x
+        a.y = y
+        try {
+            manager.addView(v, a)
+            dot = v
+            params = a
+            state = "悬浮球已显示"
+            if (!preview && !p.getBoolean("recordingGestureExplained", false)) {
+                p.edit().putBoolean("recordingGestureExplained", true).apply()
+                toast("单击听写，长按 3 秒本地录音")
+            }
+        } catch (e: RuntimeException) {
+            state = "系统未允许绘制悬浮球 · " + e.javaClass.simpleName
+        }
+    }
+
+    private inner class Drag : View.OnTouchListener {
+        private var x = 0f
+        private var y = 0f
+        private var start = 0
+        private var startX = 0
+        private var slop = 0
+        private var size = 0
+        private var multiTouch = false
+        private var secondTap = false
+        private var useDoubleTap = false
+
+        override fun onTouch(v: View, e: MotionEvent): Boolean {
+            if (v !== dot) return false
+            val a = params ?: return false
+            val p = Setup.prefs(this@Bubble)
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    cancelHold()
+                    multiTouch = false
+                    holdWindow = activeWindow()
+                    useDoubleTap = BubbleRules.waitForTap(ScreenTextBridge.available(), Setup.prefs(this@Bubble).getBoolean("doubleTapOcr", true))
+                    if (!useDoubleTap) screenTap.cancel()
+                    secondTap = useDoubleTap && screenTap.takeSecond(e.downTime, holdWindow)
+                    h.removeCallbacks(delayedTap)
+                    hold.start(e.downTime)
+                    h.postAtTime(holdTimer, hold.deadline())
+                    v.invalidate()
+                    x = e.rawX
+                    y = e.rawY
+                    start = a.y
+                    startX = a.x
+                    size = a.width
+                    slop = BubbleRules.threshold(p.getInt("touch", 1), ViewConfiguration.get(this@Bubble).scaledTouchSlop) +
+                        maxOf(0, (size - dp(54)) / 4)
+                    v.isPressed = true
+                    v.alpha = 1f
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    multiTouch = true
+                    cancelHold()
+                    dragging = false
+                    v.isPressed = false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (multiTouch || !dragging && distance(e) <= slop) return true
+                    cancelHold()
+                    dragging = true
+                    val d = resources.displayMetrics
+                    a.x = BubbleRules.clamp(startX + Math.round(e.rawX - x), dp(8), BubbleRules.edge(d.widthPixels, size, dp(8)))
+                    a.y = BubbleRules.clamp(start + Math.round(e.rawY - y), dp(48),
+                        BubbleRules.bottom(d.heightPixels, imeTop(d.heightPixels), size, dp(8), dp(46)))
+                    try { wm?.updateViewLayout(v, a) } catch (_: RuntimeException) { hide() }
+                }
+                MotionEvent.ACTION_UP -> {
+                    v.isPressed = false
+                    v.alpha = BubbleRules.alpha(p.getInt("transparency", 45))
+                    h.removeCallbacks(holdTimer)
+                    val action = hold.release(e.eventTime, !dragging && !multiTouch && distance(e) <= slop)
+                    v.invalidate()
+                    if (!dragging) {
+                        if (action == BubbleGesture.Outcome.RECORD) beginLocalRecording(true)
+                        else if (action == BubbleGesture.Outcome.TAP) {
+                            val window = activeWindow()
+                            if (!useDoubleTap || window < 0 || SystemClock.uptimeMillis() < previewUntil) v.performClick()
+                            else if (holdWindow == window && secondTap) {
+                                if (ScreenTap.quick(e.downTime, e.eventTime)) beginScreenRead(window)
+                            } else if (holdWindow == window) {
+                                screenTap.start(e.eventTime, window)
+                                h.postAtTime(delayedTap, e.eventTime + ScreenTap.GAP)
+                            }
+                        }
+                    } else {
+                        dragging = false
+                        val d = resources.displayMetrics
+                        val horizontal = BubbleRules.positionFraction(a.x, d.widthPixels, a.width, dp(8))
+                        p.edit().putFloat("horizontal", horizontal).putBoolean("left", horizontal < .5f)
+                            .putFloat("height", a.y.toFloat() / d.heightPixels).apply()
+                    }
+                    schedule()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    cancelHold()
+                    v.isPressed = false
+                    v.alpha = BubbleRules.alpha(p.getInt("transparency", 45))
+                    dragging = false
+                    schedule()
+                }
+            }
+            return true
+        }
+
+        private fun distance(e: MotionEvent) = Math.hypot((e.rawX - x).toDouble(), (e.rawY - y).toDouble())
+    }
+
+    private fun cancelHold() {
+        h.removeCallbacks(holdTimer)
+        hold.cancel()
+        dot?.invalidate()
+    }
+
+    private fun cancelScreenTap() {
+        h.removeCallbacks(delayedTap)
+        screenTap.cancel()
+    }
+
+    private fun hide() {
+        cancelScreenTap()
+        cancelHold()
+        dragging = false
+        val oldDot = dot
+        if (oldDot != null) {
+            try { wm?.removeViewImmediate(oldDot) } catch (_: RuntimeException) {}
+            dot = null
+            params = null
+        }
+    }
+
+    private fun screenAllowed(window: Int): Boolean {
+        if (window < 0 || busy || localRecording || screenReading || !Setup.prefs(this).getBoolean("bubble", true) || locked()) return false
+        val n = focusedIn(window)
+        val e = editor()
+        return try { !privateNode(n) && (e == null || e.inputType == 0 || VoiceIme.accepts(e.inputType)) }
+        finally { release(n) }
+    }
+
+    private fun clearScreen() {
+        screenId++
+        screenReading = false
+        screenWindow = -1
+    }
+
+    private fun acceptsScreen(id: Int, window: Int) = screenReading && id == screenId && screenWindow == window &&
+        activeWindow() == window && Setup.prefs(this).getBoolean("bubble", true) && !locked()
+
+    private fun finishScreen(id: Int, result: String?, error: String?) {
+        if (!screenReading || id != screenId) return
+        val current = acceptsScreen(id, screenWindow)
+        clearScreen()
+        if (current && result != null && !result.isBlank()) {
+            try { ScreenTextBridge.open(this, result) }
+            catch (_: RuntimeException) { toast("无法打开取字结果，请重试") }
+        } else if (current) {
+            toast(error ?: "没有识别到文字")
+        }
+        schedule()
+    }
+
+    private fun beginScreenRead(window: Int) {
+        if (!ScreenTextBridge.available() || !screenAllowed(window) || activeWindow() != window || ownWindow(window)) return
+        val id = ++screenId
+        screenWindow = window
+        screenReading = true
+        hide()
+        h.postDelayed({ finishScreen(id, null, "截屏取字超时，请重试") }, 8000)
+        try {
+            takeScreenshotOfWindow(window, mainExecutor, object : TakeScreenshotCallback {
+                override fun onSuccess(result: ScreenshotResult) {
+                    if (!acceptsScreen(id, window)) {
+                        result.hardwareBuffer.close()
+                        finishScreen(id, null, null)
+                        return
+                    }
+                    ScreenTextBridge.recognize(this@Bubble, result) { text, error -> finishScreen(id, text, error) }
+                }
+
+                override fun onFailure(code: Int) {
+                    finishScreen(id, null, if (code == ERROR_TAKE_SCREENSHOT_SECURE_WINDOW) "这个页面禁止截屏"
+                        else "无法截取当前窗口，请重试")
+                }
+            })
+        } catch (_: RuntimeException) {
+            finishScreen(id, null, "截屏不可用，请检查豆豆语音的无障碍服务")
+        }
+    }
+
+    fun localRecordingStarted(id: Int): Boolean {
+        if (!localRecording || id != localRecordId || !Setup.prefs(this).getBoolean("bubble", true)) return false
+        localRecordingReady = true
+        return true
+    }
+
+    fun localRecordingFinished(id: Int) {
+        if (id != localRecordId) return
+        localRecording = false
+        localRecordingReady = false
+        schedule()
+    }
+
+    private fun beginLocalRecording(fromTouch: Boolean) {
+        if (localRecording || busy || screenReading || ScreenTextBridge.previewing() || dot == null ||
+            !Setup.prefs(this).getBoolean("bubble", true)) return
+        val currentDot = dot ?: return
+        currentDot.isPressed = false
+        currentDot.alpha = BubbleRules.alpha(Setup.prefs(this).getInt("transparency", 45))
+        if (SystemClock.uptimeMillis() < previewUntil) {
+            toast("长按 3 秒录音。试用预览不会开启麦克风。")
+            return
+        }
+        val window = activeWindow()
+        if (fromTouch && holdWindow != window) return
+        val n = focusedIn(window)
+        val e = editor()
+        val sensitive = privateNode(n) || e != null && e.inputType != 0 && !VoiceIme.accepts(e.inputType)
+        release(n)
+        if (sensitive || locked()) return
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            toast("请先在豆豆语音的权限管理中授权麦克风")
+            return
+        }
+        val a = params ?: return
+        val x = a.x
+        val y = a.y
+        val diameter = a.width
+        localRecording = true
+        localRecordingReady = false
+        hide()
+        val request = ++localRecordId
+        h.postDelayed({
+            if (localRecording && localRecordId == request && !localRecordingReady) {
+                localRecordingFinished(request)
+                toast("录音卡未打开，请重试")
+            }
+        }, 3000)
+        try {
+            startActivity(Intent(this, LocalRecordActivity::class.java).putExtra("recordLaunchId", request)
+                .putExtra("bubbleSize", diameter).putExtra("x", x).putExtra("y", y)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
+        } catch (_: RuntimeException) {
+            localRecordingFinished(request)
+            toast("系统不允许打开录音卡")
+        }
+    }
+
+    private fun begin() {
+        if (localRecording || busy || screenReading || ScreenTextBridge.previewing()) return
+        if (SystemClock.uptimeMillis() < previewUntil) {
+            toast("悬浮球显示正常。到备忘录点输入框后再录音。")
+            return
+        }
+        val window = activeWindow()
+        val n = focusedIn(window)
+        val e = editor()
+        if (retryText != null && SystemClock.uptimeMillis() < retryUntil && retryText === BubbleCapture.recovery) {
+            val pkg = retryPackage
+            if (pkg != null && ((e != null && pkg == e.packageName) || pkg == nodePackage(n))) {
+                retryCurrent(n, e, window)
+                release(n)
+                return
+            }
+            clearRetry()
+        }
+        if (locked() || privateNode(n) || e != null && e.inputType != 0 && !VoiceIme.accepts(e.inputType)) {
+            release(n)
+            hide()
+            return
+        }
+        val hasNode = n != null && textNode(n) && n.windowId == window
+        val input = hook
+        val target = e != null && supported(e, n) && input?.currentInputConnection != null && window >= 0 &&
+            input.compA < 0 && (!hasNode || e.packageName != null && e.packageName == nodePackage(n))
+        originalTextEditor = hasNode && e != null && supported(e, n) && e.packageName != null && e.packageName == nodePackage(n)
+        val nativeTarget = hasNode && nodeAllowsEntry(n, originalTextEditor) && empty(n)
+        originalEmpty = hasNode && empty(n)
+        draftLength = if (hasNode && !originalEmpty) n?.text?.length ?: -1 else -1
+        origin = if (hasNode && (target || nativeTarget)) n else { release(n); null }
+        originalPackage = if (target) e?.packageName else if (nativeTarget) nodePackage(origin) else null
+        originalWindow = window
+        originalField = if (target) e?.fieldId ?: -1 else -1
+        originalSession = if (target) input?.session ?: -1L else -1
+        selA = if (target) input?.a ?: -1 else -1
+        selB = if (target) input?.b ?: -1 else -1
+        focusRequested = false
+        focusAccepted = false
+        val task = VoiceJournal.task()
+        val startedAt = RunTiming.now()
+        val token = ++seq
+        busy = true
+        captureReady = false
+        h.postDelayed({
+            if (matches(token) && !captureReady) {
+                VoiceJournal.add(this, task, true, CAPTURE, CARD_NOT_OPEN, 0)
+                RunTiming(this, task, true, startedAt).finish(CARD_NOT_OPEN)
+                cancel()
+                schedule()
+                toast("录音卡片未打开，请再点一下")
+            }
+        }, 2200)
+        val a = params
+        val y = a?.y ?: dp(150)
+        val x = a?.x ?: dp(10)
+        val diameter = a?.width ?: dp(54)
+        hide()
+        val search = target && e != null && (e.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH
+        try {
+            startActivity(Intent(this, BubbleCapture::class.java).putExtra("task", task).putExtra("startedAt", startedAt)
+                .putExtra("token", token).putExtra("bubbleSize", diameter).putExtra("y", y).putExtra("x", x)
+                .putExtra("style", PolishPlan.style(originalPackage, search)).putExtra("search", search)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK))
+        } catch (_: RuntimeException) {
+            VoiceJournal.add(this, task, true, CAPTURE, CARD_NOT_OPEN, 0)
+            RunTiming(this, task, true, startedAt).finish(CARD_NOT_OPEN)
+            cancel()
+            schedule()
+            toast("系统不允许打开录音卡片")
+        }
+    }
+
+    fun captureStarted(token: Int) { if (matches(token)) captureReady = true }
+
+    fun matches(token: Int) = busy && seq == token && Setup.prefs(this).getBoolean("bubble", true)
+
+    private fun cancel() {
+        ++seq
+        busy = false
+        release(origin)
+        origin = null
+        originalPackage = null
+    }
+
+    fun aborted(token: Int) {
+        if (matches(token)) {
+            cancel()
+            schedule()
+        }
+    }
+
+    @JvmName("deliver")
+    internal fun deliver(token: Int, value: String, task: Long, timing: RunTiming) {
+        timing.insert = RunTiming.now()
+        if (matches(token)) h.postDelayed({ insert(token, value, 0, task, timing) }, 40)
+        else finishInsert(timing, TARGET_CHANGED, 0)
+    }
+
+    private fun finishInsert(timing: RunTiming, reason: VoiceJournal.Reason, code: Int) {
+        timing.stage(INSERT, reason, code, timing.insert)
+        timing.finish(reason)
+    }
+
+    private fun insert(token: Int, value: String, attempt: Int, task: Long, timing: RunTiming, editorTry: Int = 0) {
+        if (!matches(token)) {
+            finishInsert(timing, TARGET_CHANGED, 0)
+            return
+        }
+        if (locked()) {
+            finishInsert(timing, TARGET_CHANGED, 0)
+            cancel()
+            schedule()
+            return
+        }
+        val e = editor()
+        val foreground = activeWindow()
+        val sameWindow = foreground >= 0 && foreground == originalWindow
+        val card = !sameWindow && ownWindow(foreground)
+        val pkg = originalPackage
+        if (pkg != null && BubbleRules.waitForWindow(originalWindow, foreground, card, attempt)) {
+            h.postDelayed({ insert(token, value, attempt + 1, task, timing, editorTry) }, 100)
+            return
+        }
+        var n = if (sameWindow) focusedIn(foreground) else null
+        val first = origin
+        // A global focus lookup can lag the original view after closing the recording card.
+        if (n == null && sameWindow && first != null) {
+            try {
+                if (first.refresh() && textNode(first) && first.windowId == foreground) n = AccessibilityNodeInfo.obtain(first)
+            } catch (_: RuntimeException) {}
+        }
+        val sameNode = n != null && textNode(n) && first != null && first == n && n.windowId == originalWindow &&
+            pkg != null && pkg == nodePackage(n)
+        val changedDraft = sameNode && (if (originalEmpty) !empty(n) else draftLength >= 0 && n?.text?.length != draftLength)
+        val otherEditor = n != null && n.isFocused && n.isEditable && !sameNode && first != null
+        if (first != null && editorTry in 3..14 && attempt < 40 && BubbleRules.canRefocus(e == null, sameWindow, true,
+                otherEditor || privateNode(n), originalEmpty, focusRequested)) {
+            focusRequested = true
+            try {
+                // Only restore focus on the same recorded node if it is still empty.
+                if (first.refresh() && editableNode(first) && first.isFocusable && first.windowId == foreground &&
+                    pkg != null && pkg == nodePackage(first) &&
+                    (VoiceIme.accepts(first.inputType) || first.inputType == 0 && originalTextEditor) && empty(first) &&
+                    BubbleRules.noNewSelection(selA, selB, first.textSelectionStart, first.textSelectionEnd) &&
+                    first.actionList.contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)) {
+                    focusAccepted = first.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS.id)
+                    if (focusAccepted) {
+                        release(n)
+                        h.postDelayed({ insert(token, value, attempt + 1, task, timing, editorTry+1) }, 150)
+                        return
+                    }
+                }
+            } catch (_: RuntimeException) {}
+        }
+        val input = hook
+        var sameEditor = e != null && input != null && originalSession >= 0 && !otherEditor && !changedDraft &&
+            BubbleRules.target(supported(e, n), sameWindow, pkg, e.packageName, originalField, e.fieldId, first != null,
+                sameNode, input.session == originalSession, selA, selB, input.a, input.b, input.compA)
+        val allowedEditor = e == null || supported(e, n) && pkg != null && pkg == e.packageName
+        val knownEditor = originalTextEditor && allowedEditor
+        val action = sameNode && nodeAllowsEntry(n, knownEditor)
+        var canSet = BubbleRules.emptyFieldFallback(sameNode, sameWindow, allowedEditor, action, originalEmpty,
+            sameNode && n != null && empty(n) && BubbleRules.noNewSelection(selA, selB, n.textSelectionStart, n.textSelectionEnd) &&
+                (input == null || BubbleRules.noNewSelection(selA, selB, input.a, input.b)), input != null && input.compA >= 0)
+        // Only replace a freshly rechecked, still empty, original field.
+        var sent = false
+        var dispatched = false
+        if (canSet && n != null) {
+            try {
+                val fresh = n.refresh() && empty(n) && nodeAllowsEntry(n, knownEditor) &&
+                    BubbleRules.noNewSelection(selA, selB, n.textSelectionStart, n.textSelectionEnd)
+                canSet = BubbleRules.directEntry(canSet, fresh, n.isFocused, pkg == nodePackage(n) &&
+                    n.windowId == originalWindow && activeWindow() == originalWindow)
+            } catch (_: RuntimeException) { canSet = false }
+            if (!canSet) {
+                release(n)
+                n = null
+                sameEditor = false
+            }
+        }
+        val sameSession = input != null && input.session == originalSession
+        val preferredConnection = if (BubbleRules.prioritizeLongWeChatIme(pkg, value, sameEditor, sameSession, canSet, true))
+            input?.currentInputConnection else null
+        if (preferredConnection != null) {
+            // Once requested, do not try a second write even if commitText throws.
+            dispatched = true
+            try { preferredConnection.commitText(value, 1, null); sent = true }
+            catch (_: RuntimeException) {}
+        }
+        if (!sent && !dispatched && canSet && n != null) {
+            val args = Bundle()
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+            try {
+                sent = n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+                // A rejected accessibility action may still have updated the field on an OEM editor.
+                if (!sent && (!n.refresh() || !empty(n) || !textNode(n) || n.windowId != activeWindow() ||
+                        pkg != nodePackage(n))) dispatched = true
+            } catch (_: RuntimeException) { dispatched = true }
+        }
+        val connection = if (!sent && !dispatched && sameEditor && activeWindow() == originalWindow)
+            input?.currentInputConnection else null
+        if (connection != null) {
+            dispatched = true
+            try { connection.commitText(value, 1, null); sent = true }
+            catch (_: RuntimeException) {}
+        }
+        val conflict = changedDraft || otherEditor || privateNode(n) || (e != null && e.packageName != pkg)
+        if (!sent && !dispatched && pkg != null && BubbleRules.waitForEditor(sameWindow, conflict, editorTry, attempt)) {
+            release(n)
+            h.postDelayed({ insert(token, value, attempt + 1, task, timing, editorTry+1) }, 100)
+            return
+        }
+        if (sent) {
+            if (sameNode && n != null && pkg != null && (originalEmpty || draftLength >= 0 && selA >= 0 && selB >= 0)) {
+                verifyInsert(AccessibilityNodeInfo.obtain(n), value, pkg, originalWindow, dispatched, timing)
+            } else {
+                finishInsert(timing, WRITE_REQUESTED, 0)
+            }
+        }
+        release(n)
+        if (!sent) finishInsert(timing, when {
+            pkg == null -> TARGET_UNAVAILABLE
+            !sameWindow && (foreground < 0 || card) -> WINDOW_PENDING
+            dispatched || canSet -> INPUT_REJECTED
+            else -> TARGET_CHANGED
+        }, when {
+            pkg == null -> 0
+            !sameWindow -> if (foreground < 0) 11 else if (card) 12 else 1
+            e == null -> if (first == null) 6 else if (focusAccepted) 7 else if (focusRequested) 8 else 2
+            !supported(e, n) -> 3
+            else -> 4
+        })
+        val retryNode = if (!sent && !dispatched && originalEmpty && first != null && ((sameWindow && !conflict) || foreground < 0 || card))
+            AccessibilityNodeInfo.obtain(first) else null
+        val windowAtStart = originalWindow
+        cancel()
+        schedule()
+        if (!sent) {
+            BubbleCapture.stash(value)
+            if (pkg != null && !dispatched && retryNode != null) {
+                clearRetry()
+                retryOrigin = retryNode
+                retryWindow = windowAtStart
+                retryText = value
+                retryPackage = pkg
+                retryTask = task
+                retryUntil = SystemClock.uptimeMillis() + 120000
+                h.postDelayed({
+                    if (retryText === value && SystemClock.uptimeMillis() >= retryUntil) clearRetry()
+                }, 120000)
+                toast("未填入。请点回原输入框，再点悬浮球填入")
+            } else {
+                toast("未填入，草稿已暂存 2 分钟，可在豆豆语音复制")
+            }
+        }
+    }
+
+    private fun verifyInsert(field: AccessibilityNodeInfo, value: String, pkg: String, window: Int, viaIme: Boolean, timing: RunTiming,
+                             pass: Int = 0, generation: Int = seq + 1, length: Int = draftLength,
+                             start: Int = minOf(selA,selB), end: Int = maxOf(selA,selB)) {
+        h.postDelayed({
+            var confirmed = false
+            var blank = false
+            try {
+                val fresh = !locked() && activeWindow() == window && field.refresh()
+                val same = fresh && editableNode(field) && field.windowId == window && pkg == nodePackage(field)
+                if (same) {
+                    confirmed = if (length >= 0) !field.isShowingHintText && Flow.inserted(length,start,end,field.text,value)
+                        else BubbleRules.confirmedEmptyInsert(fresh, same, field.isShowingHintText, field.text, value)
+                    blank = textNode(field) && empty(field)
+                    // Read only. A slow app can update its accessibility tree after commitText returns.
+                    if (BubbleRules.verifyAgain(blank || length >= 0 && !confirmed, !busy && instance === this && seq == generation, pass)) {
+                        verifyInsert(AccessibilityNodeInfo.obtain(field),value,pkg,window,viaIme,timing,pass+1,generation,length,start,end)
+                        return@postDelayed
+                    }
+                }
+            } catch (_: RuntimeException) {
+            } finally { release(field) }
+            finishInsert(timing, if (confirmed) WRITE_CONFIRMED else if (blank) WRITE_EMPTY else WRITE_REQUESTED, if (viaIme) 10 else 9)
+            if ((blank || length >= 0 && !confirmed) && !busy && !locked() && instance === this && seq == generation) {
+                BubbleCapture.stash(value)
+                toast(if (blank) "输入框仍为空，草稿已暂存，可在豆豆语音复制" else "未确认填入，请核对输入框，草稿已暂存")
+            }
+        }, if (pass == 0) 300L else 500L)
+    }
+
+    private fun clearRetry() {
+        release(retryOrigin)
+        retryOrigin = null
+        retryWindow = -1
+        retryText = null
+        retryPackage = null
+        retryTask = 0
+        retryUntil = 0
+    }
+
+    private fun retryCurrent(n: AccessibilityNodeInfo?, e: EditorInfo?, window: Int) {
+        if (locked() || privateNode(n)) {
+            clearRetry()
+            return
+        }
+        if (window != retryWindow || n == null || n != retryOrigin || !textNode(n) || !empty(n)) {
+            clearRetry()
+            toast("输入框已变化，草稿可在豆豆语音复制")
+            return
+        }
+        val pkg = retryPackage ?: return
+        val editorMatches = e != null && pkg == e.packageName && supported(e, n)
+        val knownNode = n != null && textNode(n) && n.windowId == window && pkg == nodePackage(n)
+        val nodeBlocked = n != null && textNode(n) && !knownNode
+        val input = hook
+        val retryConnection = if (editorMatches && !nodeBlocked && input != null && input.compA < 0) input.currentInputConnection else null
+        val canCommit = retryConnection != null
+        val canSet = knownNode && empty(n) && (e == null || editorMatches) && nodeAllowsEntry(n, editorMatches) &&
+            (input == null || input.compA < 0)
+        if (!BubbleRules.retryAtFocusedEditor(window >= 0, editorMatches, canCommit, canSet)) {
+            VoiceJournal.add(this, retryTask, true, INSERT, TARGET_UNAVAILABLE, 5)
+            toast("请先点聊天输入框，再点悬浮球")
+            return
+        }
+        val value = retryText ?: return
+        val task = retryTask
+        clearRetry()
+        var dispatched = false
+        try {
+            if (retryConnection != null) {
+                retryConnection.commitText(value, 1, null)
+                dispatched = true
+            } else {
+                val args = Bundle()
+                args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                dispatched = n != null && n.refresh() && n.windowId == activeWindow() && pkg == nodePackage(n) && empty(n) && nodeAllowsEntry(n,editorMatches) && n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT.id, args)
+            }
+        } catch (_: RuntimeException) {}
+        if (dispatched) {
+            if (BubbleCapture.recovery === value) {
+                // Keep the in-memory draft until the editor has actually accepted the retry.
+                val field = AccessibilityNodeInfo.obtain(n)
+                h.postDelayed({
+                    try {
+                        if (BubbleCapture.recovery === value && !locked() && activeWindow()==window &&
+                            field.refresh() && editableNode(field) && field.windowId==window &&
+                            pkg==nodePackage(field) && value.contentEquals(field.text ?: "")) {
+                            BubbleCapture.recovery = null
+                            Setup.statusChanged()
+                            VoiceJournal.add(this,task,true,INSERT,WRITE_CONFIRMED,5)
+                        } else VoiceJournal.add(this,task,true,INSERT,WRITE_REQUESTED,5)
+                    } catch (_:RuntimeException) { VoiceJournal.add(this,task,true,INSERT,WRITE_REQUESTED,5) }
+                    finally { release(field) }
+                },500)
+            }
+        } else {
+            VoiceJournal.add(this, task, true, INSERT, INPUT_REJECTED, 5)
+            toast("应用未接收，草稿已暂存，可在豆豆语音复制")
+        }
+    }
+
+    private fun toast(s: String) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
+}

@@ -1,13 +1,22 @@
-plugins { id 'com.android.application' }
+plugins { id 'com.android.application'; id 'org.jetbrains.kotlin.android' }
 android {
  namespace 'app.douvoice.ime'
  compileSdk 35
- defaultConfig { applicationId (project.findProperty('douvoicePackage') ?: 'app.douvoice.ime.community'); minSdk 28; targetSdk 35; versionCode 45; versionName '0.1.44 Java'; if (project.hasProperty('douvoicePackage')) { ndk { abiFilters 'arm64-v8a' } } }
+ buildFeatures { buildConfig true }
+ defaultConfig { applicationId (project.findProperty('douvoicePackage') ?: 'app.douvoice.ime.community'); minSdk 28; targetSdk 35; versionCode 49; versionName '0.1.48'; if (project.hasProperty('douvoicePackage')) { ndk { abiFilters 'arm64-v8a' } } }
  flavorDimensions += 'featureSet'
  productFlavors {
   lite { dimension 'featureSet'; isDefault = true }
-  ocr { dimension 'featureSet'; versionNameSuffix ' Plus' }
+  ocr { dimension 'featureSet' }
+ }
+ // R8 drops unreachable app and library code from both release APKs.
+ buildTypes {
+  release {
+   minifyEnabled true
+   proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+  }
  }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
 dependencies { implementation 'com.squareup.okhttp3:okhttp:3.14.9'; ocrImplementation 'com.google.mlkit:text-recognition-chinese:16.0.1' }

@@ -4,18 +4,9 @@
 
 [下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases) · [更新日誌](../CHANGELOG.md)
 
-## 0.1.44 更新亮點
+## [0.1.48](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.48)
 
-- **長句整段潤飾。** 停錄後只整理一次完整轉寫，區分重說、補充、改口和刻意強調，再按語意組句、斷句。保留數字、單位、否定與順序；短詞不硬加句號。
-- **不填入半截文字。** 潤飾失敗時保留完整的本機整理稿，必要時使用原文。填字成功不再跳出通知，仍可查看診斷。
-- **錄音卡可拖動。** 點一下懸浮球即可聽寫，長按 3 秒則開始本機錄音。只有 Plus 支援雙擊截圖取字。
-- **推理設定跟隨模型。** 只顯示服務與模型原生支援的選項，沒有可選項目時採用服務預設值。
-
-## 標準版與 Plus
-
-**0.1.44 社群測試：Java 與 Kotlin 的操作相同。** 日常安裝建議選較小的 Java 標準版；需要雙擊截圖取字再選 Plus（Android 14 以上、ARM64）。
-
-[版本選擇與建置](BUILD-CHOICE-0.1.44.md)
+兩個安裝包擇一即可。新增三檔潤飾、簡短回覆本機整理、恢復連線後重試與填字核對。Plus 另支援離線截圖取字，需 Android 14 以上及 ARM64。
 
 **標準版**保留聽寫、AI 潤飾與本機錄音，不內建辨識套件，也不要求截圖能力。**Plus** 供 Android 14 以上的 ARM64 手機使用，新增雙擊截圖取字，內建 [Google ML Kit 文字辨識 v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)。套件可辨識文字區塊、行與位置；豆豆只在本機擷取中英文文字，供預覽和複製，不翻譯、不潤飾、不儲存或上傳截圖。Google 的套件可能回傳效能與使用指標，詳見[條款與隱私](https://developers.google.com/ml-kit/terms)。潤飾等候不再和錄音長度綁定。
 
