@@ -131,11 +131,12 @@ public final class Setup extends Activity {
   if(Build.VERSION.SDK_INT>=33){
   Switch bubble=toggle("语音悬浮球",p.getBoolean("bubble",true));
   bubble.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("bubble",on).apply();if(on&&Bubble.instance==null){toast("请开启系统无障碍");openPanel("check");}else sync();});
-  label("点球说话，点 ✓ 填入。没有输入框时，草稿会保留两分钟。",14,false);
+  label("点球听写，点 ✓ 填入；长按 3 秒开始本地录音。",14,false);
   button("外观与手势",()->openPanel("bubble"));
   }else label("此系统可使用豆豆语音键盘，请在权限管理中启用。",14,false);
   draft=button("复制未填入的草稿",this::clip);
   draft.setVisibility(BubbleCapture.recovery==null?8:0);
+  button("本地录音",()->startActivity(new Intent(this,LocalRecordLibrary.class)));
   card();label("服务与权限",18,true);
   button("语音转写与润色",()->openPanel("api"));
   button("专用词库",()->openPanel("terms"));
@@ -157,9 +158,26 @@ public final class Setup extends Activity {
  void openPanel(String panel){startActivity(new Intent(this,Setup.class).putExtra("panel",panel));}
  void bubblePanel(SharedPreferences p){
   card();label("玻璃悬浮球",18,true);
+  android.widget.FrameLayout sampleHolder=new android.widget.FrameLayout(this);
+  sampleHolder.setBackground(rounded(0xFF20454A,16));
+  box.addView(sampleHolder,new LinearLayout.LayoutParams(-1,dp(82)));
   ImageView sample=new ImageView(this);sample.setImageResource(glyph(p));
-  box.addView(sample,new LinearLayout.LayoutParams(-1,dp(60)));
-  sample.setBackground(rounded(0xFF20454A,16));
+  sample.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  int size=dp(BubbleRules.diameter(p.getInt("bubbleSize",1)));
+  sampleHolder.addView(sample,new android.widget.FrameLayout.LayoutParams(size,size,Gravity.CENTER));
+  label("悬浮球大小",14,true);
+  RadioGroup sizes=new RadioGroup(this);sizes.setOrientation(LinearLayout.HORIZONTAL);box.addView(sizes);
+  String[] labels={"小","中","大"};
+  for(int i=0;i<labels.length;i++){
+   RadioButton r=new RadioButton(this);r.setId(120+i);r.setText(labels[i]);r.setMinHeight(dp(48));
+   r.setContentDescription("悬浮球大小："+labels[i]);sizes.addView(r,new RadioGroup.LayoutParams(0,-2,1));
+  }
+  sizes.check(120+BubbleRules.clamp(p.getInt("bubbleSize",1),0,2));
+  sizes.setOnCheckedChangeListener((g,id)->{
+   if(id<120||id>122)return;
+   p.edit().putInt("bubbleSize",id-120).apply();
+   int px=dp(BubbleRules.diameter(id-120));sample.setLayoutParams(new android.widget.FrameLayout.LayoutParams(px,px,Gravity.CENTER));
+  });
   Switch symbol=toggle("使用麦克风图标",p.getBoolean("glyph",false));
   symbol.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("glyph",on).apply();sample.setImageResource(glyph(p));});
   int level=p.getInt("transparency",45);

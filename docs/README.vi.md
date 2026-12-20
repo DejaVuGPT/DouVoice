@@ -52,3 +52,7 @@ Thu âm bằng micrô không cần khóa. Để nhận dạng trực tiếp, dù
 ## Proxy và định tuyến theo ứng dụng
 
 Nếu dùng proxy, hãy tạm tắt định tuyến theo ứng dụng khi thử làm mới danh sách mô hình hoặc chỉnh văn bản bằng AI. Đừng loại DouVoice khỏi proxy. Bạn có thể khôi phục quy tắc sau khi thử. DouVoice kết nối trực tiếp từ điện thoại đến nhà cung cấp đã chọn, không qua máy chủ trung chuyển của DouVoice.
+
+## Ghi âm cục bộ và kích cỡ nút nổi
+
+Chạm để nhập giọng nói, hoặc nhấn giữ 3 giây để ghi âm cục bộ. Dừng ghi rồi chọn lưu hoặc xóa. Bản ghi đã lưu có thể phát lại hoặc xuất; không tự động tải lên hay chuyển thành văn bản. Khóa máy hoặc rời thẻ ghi âm sẽ hủy bản chưa lưu. Có ba kích cỡ nút nổi.

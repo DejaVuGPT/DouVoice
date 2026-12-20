@@ -42,7 +42,7 @@ final class VoiceJournal {
   return b.toString();
  }
  static synchronized void clear(Context c){prefs(c).edit().remove("events").apply();}
- static String report(Context c){return report(prefs(c).getString("events",""),"0.1.31");}
+ static String report(Context c){return report(prefs(c).getString("events",""),"0.1.33");}
  static String report(String events,String version){
   StringBuilder b=new StringBuilder("豆豆语音诊断 / ").append(version).append("\n仅设备内记录；不含音频、转写文字、密钥或输入应用。\n\n时间（手机当地时间） | 任务 | 入口 | 阶段 | 状态 | 代码 | 耗时\n");
   if(events.isEmpty())return b.append("暂无诊断记录。").toString();

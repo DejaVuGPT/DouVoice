@@ -52,3 +52,7 @@ La captura por micrófono no requiere clave. Para reconocimiento en directo, usa
 ## Proxy y enrutamiento por aplicación
 
 Si usas un proxy, desactiva el enrutamiento por aplicación en el cliente mientras pruebas la lista de modelos o la revisión con IA. No excluyas DouVoice del proxy. Puedes restaurar tus reglas después. DouVoice se conecta desde el teléfono al proveedor elegido, sin un servidor intermediario propio.
+
+## Grabación local y tamaño del botón
+
+Toca para dictar o mantén pulsado 3 segundos para iniciar una grabación local. Detén la grabación y elige si quieres guardarla o borrarla. Puedes reproducir o exportar el audio guardado, sin subirlo ni transcribirlo automáticamente. Al bloquear el móvil o salir de la pantalla de grabación se descarta el audio no guardado. Hay tres tamaños de botón.

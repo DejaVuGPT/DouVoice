@@ -10,6 +10,14 @@ final class BubbleRules {
  static boolean waitForWindow(int original,int active,boolean ownCard,int attempt){
   return original>=0&&active!=original&&(active<0||ownCard)&&attempt<30;
  }
+ static int diameter(int size){return size==0?48:size==2?66:54;}
+ static int edge(int span,int diameter,int margin){return Math.max(margin,span-diameter-margin);}
+ static int bottom(int screen,int keyboard,int diameter,int keyboardGap,int screenGap){
+  return Math.min(screen-diameter-screenGap,keyboard-diameter-keyboardGap);
+ }
+ static float positionFraction(int x,int width,int size,int margin){
+  return Math.max(0f,Math.min(1f,(float)(x-margin)/Math.max(1,width-size-2*margin)));
+ }
  static int threshold(int mode,int slop){return mode==0?Math.max(1,slop*2/3):mode==2?slop*2:slop;}
  static float alpha(int level){return (100-clamp(level,0,80))/100f;}
  static int position(float fraction,int width,int size,int margin){return margin+Math.round(Math.max(0,Math.min(1,fraction))*Math.max(0,width-size-2*margin));}

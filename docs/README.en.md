@@ -52,3 +52,7 @@ Microphone capture needs no key. For streaming recognition, use an Alibaba Model
 ## Proxy and per-app routing
 
 If you use a proxy, turn off per-app routing in the proxy client while testing model refresh or AI cleanup. Do not exclude DouVoice from the proxy. You can restore your rules after testing. DouVoice connects from the phone to the selected provider without a DouVoice relay.
+
+## Local recording and button size
+
+Tap to dictate, or hold for 3 seconds to start a separate local recording. Stop, then choose Save or Delete. Saved audio can be played or exported from Local Recordings; it is not automatically uploaded or transcribed. Locking the device or leaving the recording card discards unsaved audio. Appearance & Gestures offers three button sizes.

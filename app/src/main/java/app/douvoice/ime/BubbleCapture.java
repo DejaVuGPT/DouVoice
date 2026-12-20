@@ -82,7 +82,7 @@ public final class BubbleCapture extends Activity {
   w.setWindowAnimations(0);
   int width=getResources().getDisplayMetrics().widthPixels;
   int x=getIntent().getIntExtra("x",dp(10));
-  boolean right=x+dp(27)>width/2;
+  boolean right=x+getIntent().getIntExtra("bubbleSize",dp(54))/2>width/2;
   int span=Math.min(dp(246),width-dp(12));
   WindowManager.LayoutParams p=w.getAttributes();
   p.x=Math.max(0,Math.min(width-span,x-(right?span-dp(54):0)));

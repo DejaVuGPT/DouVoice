@@ -16,7 +16,9 @@ public final class Bubble extends AccessibilityService {
  static Bubble instance;
  final Handler h=new Handler(Looper.getMainLooper());
  final Runnable update=()->{queued=false;String before=this.state;refresh();if(!this.state.equals(before))Setup.statusChanged();};
- boolean queued,busy,captureReady;int seq;long previewUntil;
+ boolean queued,busy,captureReady,localRecording,localRecordingReady;int seq,localRecordId;long previewUntil;
+ final BubbleGesture hold=new BubbleGesture();int holdWindow=-1;
+ final Runnable holdTimer=()->{if(hold.timer(SystemClock.uptimeMillis())==BubbleGesture.Outcome.RECORD)beginLocalRecording(true);};
  WindowManager wm;WindowManager.LayoutParams params;ImageButton dot;
  AccessibilityNodeInfo origin; String originalPackage;int originalWindow,originalField,selA,selB;long originalSession;boolean originalEmpty,originalTextEditor,focusRequested,focusAccepted;
  Hook hook;
@@ -24,7 +26,7 @@ public final class Bubble extends AccessibilityService {
  String state="服务尚未连接";
  final SharedPreferences.OnSharedPreferenceChangeListener changes=(p,k)->{
   if("bubble".equals(k)&&!p.getBoolean(k,false))cancel();
-  if("bubble".equals(k)||"pin".equals(k)||"left".equals(k)||"horizontal".equals(k)||"glyph".equals(k)||"transparency".equals(k)||"height".equals(k))schedule();
+  if("bubble".equals(k)||"pin".equals(k)||"left".equals(k)||"horizontal".equals(k)||"glyph".equals(k)||"transparency".equals(k)||"height".equals(k)||"bubbleSize".equals(k))schedule();
  };
  class Hook extends InputMethod {
   int a=-1,b=-1,compA=-1,compB=-1;long session;
@@ -110,7 +112,7 @@ public final class Bubble extends AccessibilityService {
   if(wm==null)return;
   boolean preview=SystemClock.uptimeMillis()<previewUntil;
   SharedPreferences p=Setup.prefs(this);
-  if((!p.getBoolean("bubble",true)&&!preview)||busy||getSystemService(KeyguardManager.class).isKeyguardLocked()){state=busy?"正在录音或整理":"悬浮球已关闭或屏幕锁定";hide();return;}
+  if((!p.getBoolean("bubble",true)&&!preview)||busy||localRecording||getSystemService(KeyguardManager.class).isKeyguardLocked()){state=localRecording?"正在本地录音":busy?"正在录音或整理":"悬浮球已关闭或屏幕锁定";hide();return;}
   if(Build.VERSION.SDK_INT<33&&!preview){state="悬浮球需要 Android 13 或以上";hide();return;}
   EditorInfo info=editor();AccessibilityNodeInfo n=focused();
   boolean secure=privateNode(n)||(info!=null&&!VoiceIme.accepts(info.inputType)&&info.inputType!=0);
@@ -119,57 +121,124 @@ public final class Bubble extends AccessibilityService {
   int side=Gravity.LEFT;
   android.util.DisplayMetrics d=getResources().getDisplayMetrics();
 
-  int bottom=Math.min(d.heightPixels-dp(100),imeTop(d.heightPixels)-dp(62));
+  int size=ballSize(p);
+  int bottom=BubbleRules.bottom(d.heightPixels,imeTop(d.heightPixels),size,dp(8),dp(46));
   int y=BubbleRules.clamp(Math.round(d.heightPixels*p.getFloat("height",.68f)),dp(48),bottom);
-  if(dragging)return;
-  int x=BubbleRules.position(p.getFloat("horizontal",p.getBoolean("left",false)?0f:1f),d.widthPixels,dp(54),dp(8));
+  if(dragging||hold.pending())return;
+  int x=BubbleRules.position(p.getFloat("horizontal",p.getBoolean("left",false)?0f:1f),d.widthPixels,size,dp(8));
   if(dot!=null){
    dot.setImageResource(Setup.glyph(p));if(!dot.isPressed())dot.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));
-   if(params.x!=x||params.y!=y||params.gravity!=(Gravity.TOP|side)){params.x=x;params.y=y;params.gravity=Gravity.TOP|side;try{wm.updateViewLayout(dot,params);}catch(RuntimeException ex){hide();state="系统拒绝调整悬浮球位置";return;}}
+   if(params.x!=x||params.y!=y||params.width!=size||params.height!=size||params.gravity!=(Gravity.TOP|side)){params.x=x;params.y=y;params.width=size;params.height=size;params.gravity=Gravity.TOP|side;try{wm.updateViewLayout(dot,params);}catch(RuntimeException ex){hide();state="系统拒绝调整悬浮球位置";return;}}
    state="悬浮球已显示";return;
   }
-  ImageButton v=new ImageButton(this);v.setImageResource(Setup.glyph(p));v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setPadding(0,0,0,0);
-  v.setBackgroundColor(Color.TRANSPARENT);v.setContentDescription("开始语音输入");v.setOnClickListener(w->begin());v.setOnTouchListener(new Drag());
-  WindowManager.LayoutParams a=new WindowManager.LayoutParams(dp(54),dp(54),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+  ImageButton v=new ImageButton(this){
+   final Paint ring=new Paint(Paint.ANTI_ALIAS_FLAG);
+   @Override protected void onDraw(Canvas canvas){
+    super.onDraw(canvas);
+    if(!hold.pending())return;
+    final float inset=dp(5);
+    final float angle=360*hold.fraction(SystemClock.uptimeMillis());
+    ring.setStyle(Paint.Style.STROKE);ring.setStrokeWidth(dp(6));ring.setStrokeCap(Paint.Cap.ROUND);
+    ring.setColor(0xD3222C32);canvas.drawOval(inset,inset,getWidth()-inset,getHeight()-inset,ring);
+    ring.setStrokeWidth(dp(4));
+    ring.setColor(0xFFFF5264);
+    if(angle>0)canvas.drawArc(inset,inset,getWidth()-inset,getHeight()-inset,-90,angle,false,ring);
+    postInvalidateOnAnimation();
+   }
+  };v.setImageResource(Setup.glyph(p));v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setPadding(0,0,0,0);
+  v.setBackgroundColor(Color.TRANSPARENT);v.setContentDescription("单击听写，长按三秒本地录音");v.setOnClickListener(w->begin());
+  v.setOnLongClickListener(w->{beginLocalRecording(false);return true;});v.setOnTouchListener(new Drag());
+  WindowManager.LayoutParams a=new WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
   a.gravity=Gravity.TOP|side;a.x=x;a.y=y;
-  try{wm.addView(v,a);dot=v;params=a;state="悬浮球已显示";}catch(RuntimeException e){state="系统未允许绘制悬浮球 · "+e.getClass().getSimpleName();}
+  try{wm.addView(v,a);dot=v;params=a;state="悬浮球已显示";
+   if(!preview&&!p.getBoolean("recordingGestureExplained",false)){
+    p.edit().putBoolean("recordingGestureExplained",true).apply();
+    toast("单击听写，长按 3 秒本地录音");
+   }
+  }catch(RuntimeException e){state="系统未允许绘制悬浮球 · "+e.getClass().getSimpleName();}
  }
  int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
+ int ballSize(SharedPreferences p){return dp(BubbleRules.diameter(p.getInt("bubbleSize",1)));}
  boolean dragging;
  class Drag implements View.OnTouchListener {
-  float x,y;int start,startX,slop;
+  float x,y;int start,startX,slop,size;boolean multiTouch;
   public boolean onTouch(View v,MotionEvent e){
    if(v!=dot||params==null)return false;
    SharedPreferences p=Setup.prefs(Bubble.this);
    switch(e.getActionMasked()){
     case MotionEvent.ACTION_DOWN:
+     cancelHold();multiTouch=false;
+     holdWindow=activeWindow();hold.start(e.getDownTime());h.postAtTime(holdTimer,hold.deadline());v.invalidate();
      x=e.getRawX();y=e.getRawY();start=params.y;startX=params.x;
-     slop=BubbleRules.threshold(p.getInt("touch",1),ViewConfiguration.get(Bubble.this).getScaledTouchSlop());
+     size=params.width;
+     slop=BubbleRules.threshold(p.getInt("touch",1),ViewConfiguration.get(Bubble.this).getScaledTouchSlop())+Math.max(0,(size-dp(54))/4);
      v.setPressed(true);v.setAlpha(1f);return true;
+    case MotionEvent.ACTION_POINTER_DOWN:
+     multiTouch=true;cancelHold();dragging=false;v.setPressed(false);return true;
     case MotionEvent.ACTION_MOVE:
+     if(multiTouch)return true;
      if(!dragging&&Math.hypot(e.getRawX()-x,e.getRawY()-y)<=slop)return true;
-     dragging=true;
+     cancelHold();dragging=true;
      android.util.DisplayMetrics d=getResources().getDisplayMetrics();
-     params.x=BubbleRules.clamp(startX+Math.round(e.getRawX()-x),dp(8),d.widthPixels-dp(62));
-     params.y=BubbleRules.clamp(start+Math.round(e.getRawY()-y),dp(48),Math.min(d.heightPixels-dp(100),imeTop(d.heightPixels)-dp(62)));
+     params.x=BubbleRules.clamp(startX+Math.round(e.getRawX()-x),dp(8),BubbleRules.edge(d.widthPixels,size,dp(8)));
+     params.y=BubbleRules.clamp(start+Math.round(e.getRawY()-y),dp(48),BubbleRules.bottom(d.heightPixels,imeTop(d.heightPixels),size,dp(8),dp(46)));
      try{wm.updateViewLayout(dot,params);}catch(RuntimeException ex){hide();}
      return true;
     case MotionEvent.ACTION_UP:
      v.setPressed(false);v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));
-     if(!dragging){if(Math.hypot(e.getRawX()-x,e.getRawY()-y)<=slop)v.performClick();return true;}
+     h.removeCallbacks(holdTimer);
+     BubbleGesture.Outcome action=hold.release(e.getEventTime(),!dragging&&!multiTouch&&Math.hypot(e.getRawX()-x,e.getRawY()-y)<=slop);
+     v.invalidate();
+     if(!dragging){
+      if(action==BubbleGesture.Outcome.RECORD)beginLocalRecording(true);
+      else if(action==BubbleGesture.Outcome.TAP)v.performClick();
+      schedule();
+      return true;
+     }
      dragging=false;
-     float horizontal=(float)(params.x-dp(8))/Math.max(1,getResources().getDisplayMetrics().widthPixels-dp(54)-2*dp(8));
+     float horizontal=BubbleRules.positionFraction(params.x,getResources().getDisplayMetrics().widthPixels,params.width,dp(8));
      p.edit().putFloat("horizontal",horizontal).putBoolean("left",horizontal<.5f).putFloat("height",(float)params.y/getResources().getDisplayMetrics().heightPixels).apply();
      schedule();return true;
     case MotionEvent.ACTION_CANCEL:
-     v.setPressed(false);v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));dragging=false;schedule();return true;
+     cancelHold();v.setPressed(false);v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));dragging=false;schedule();return true;
    }
    return true;
   }
  }
- void hide(){dragging=false;if(dot!=null){try{wm.removeViewImmediate(dot);}catch(RuntimeException ignored){}dot=null;params=null;}}
+ void cancelHold(){h.removeCallbacks(holdTimer);hold.cancel();if(dot!=null)dot.invalidate();}
+ void hide(){cancelHold();dragging=false;if(dot!=null){try{wm.removeViewImmediate(dot);}catch(RuntimeException ignored){}dot=null;params=null;}}
+ boolean localRecordingStarted(int id){
+  if(!localRecording||id!=localRecordId||!Setup.prefs(this).getBoolean("bubble",true))return false;
+  localRecordingReady=true;return true;
+ }
+ void localRecordingFinished(int id){
+  if(id!=localRecordId)return;
+  localRecording=false;localRecordingReady=false;schedule();
+ }
+ void beginLocalRecording(boolean fromTouch){
+  if(localRecording||busy||dot==null||!Setup.prefs(this).getBoolean("bubble",true))return;
+  dot.setPressed(false);dot.setAlpha(BubbleRules.alpha(Setup.prefs(this).getInt("transparency",45)));
+  if(SystemClock.uptimeMillis()<previewUntil){toast("长按 3 秒录音。试用预览不会开启麦克风。");return;}
+  int window=activeWindow();
+  if(fromTouch&&holdWindow!=window)return;
+  AccessibilityNodeInfo n=focusedIn(window);EditorInfo e=editor();
+  boolean sensitive=privateNode(n)||(e!=null&&e.inputType!=0&&!VoiceIme.accepts(e.inputType));
+  release(n);
+  if(sensitive||getSystemService(KeyguardManager.class).isKeyguardLocked())return;
+  if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){
+   toast("请先在豆豆语音的权限管理中授权麦克风");return;
+  }
+  int x=params.x,y=params.y,diameter=params.width;localRecording=true;localRecordingReady=false;hide();
+  int request=++localRecordId;
+  h.postDelayed(()->{if(localRecording&&localRecordId==request&&!localRecordingReady){localRecordingFinished(request);toast("录音卡未打开，请重试");}},3000);
+  try{
+   startActivity(new Intent(this,LocalRecordActivity.class).putExtra("recordLaunchId",request).putExtra("bubbleSize",diameter).putExtra("x",x).putExtra("y",y)
+    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));
+  }catch(RuntimeException ex){localRecordingFinished(request);toast("系统不允许打开录音卡");}
+ }
  void begin(){
+  if(localRecording||busy)return;
   if(SystemClock.uptimeMillis()<previewUntil){toast("悬浮球显示正常。到备忘录点输入框后再录音。");return;}
   int window=activeWindow();
   AccessibilityNodeInfo n=focusedIn(window);EditorInfo e=editor();
@@ -194,8 +263,8 @@ public final class Bubble extends AccessibilityService {
   focusRequested=false;focusAccepted=false;
   long task=VoiceJournal.task(),startedAt=RunTiming.now();int token=++seq;busy=true;captureReady=false;
   h.postDelayed(()->{if(matches(token)&&!captureReady){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);new RunTiming(this,task,true,startedAt).finish(CARD_NOT_OPEN);cancel();schedule();toast("录音卡片未打开，请再点一下");}},2200);
-  int y=params==null?dp(150):params.y,x=params==null?dp(10):params.x;hide();
-  try{startActivity(new Intent(this,BubbleCapture.class).putExtra("task",task).putExtra("startedAt",startedAt).putExtra("token",token).putExtra("y",y)
+  int y=params==null?dp(150):params.y,x=params==null?dp(10):params.x,diameter=params==null?dp(54):params.width;hide();
+  try{startActivity(new Intent(this,BubbleCapture.class).putExtra("task",task).putExtra("startedAt",startedAt).putExtra("token",token).putExtra("bubbleSize",diameter).putExtra("y",y)
     .putExtra("x",x).putExtra("style",PolishPlan.style(originalPackage,target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH)).putExtra("search",target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));}
   catch(RuntimeException ex){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);new RunTiming(this,task,true,startedAt).finish(CARD_NOT_OPEN);cancel();schedule();toast("系统不允许打开录音卡片");}
  }
