@@ -10,6 +10,17 @@ DouVoice là công cụ nhập liệu bằng giọng nói trên Android, ưu ti�
 
 Mở dự án trong Android Studio với JDK 17, Android SDK 35 và Gradle 8.11.1. Nút nổi yêu cầu Android 13 trở lên. Bật quyền micrô và dịch vụ hỗ trợ tiếp cận, rồi thử trong ứng dụng ghi chú trước. Nếu dùng dịch vụ đám mây, hãy nhập khóa API của bạn. Dịch vụ nhận dạng nhận âm thanh của lượt đọc hiện tại; dịch vụ chỉnh văn bản nhận văn bản của lượt đó. Mã nguồn công khai không chứa khóa API, mã thông báo, bản ghi âm, nhật ký chẩn đoán hay khóa ký của người phát triển, và không nhập cấu hình riêng.
 
+## Tham khảo thiết kế và lỗi thường gặp
+
+**Echo** là nguồn tham khảo cho chuyển âm thanh thành chữ bằng Qwen ngay trong lúc nói, tách bước chỉnh văn bản tùy chọn và dùng từ gợi ý ở cả hai bước. DouVoice có thể thử lại với âm thanh lượt hiện tại còn trong bộ nhớ sau khi mất kết nối, không lưu bản ghi âm lâu dài. [Thiết kế Echo](https://github.com/robbin/echo/blob/main/docs/design.md)
+
+**Wispr Flow** gợi ý nút nổi trên Android không thay bàn phím, bỏ từ đệm, xử lý lời tự sửa và từ điển cá nhân. DouVoice chỉ điền bản nháp; không học từ chỉnh sửa trong ứng dụng khác và chưa đồng bộ từ điển. [Nút nổi](https://docs.wisprflow.ai/articles/2809924024-Android-Download-%26-Installation-Guide) · [Định dạng và sửa lời](https://docs.wisprflow.ai/articles/5373093536-How-do-I-use-Smart-Formatting-%26-Backtrack)
+
+- Không thấy nút nổi: kiểm tra quyền micrô, hỗ trợ tiếp cận và thử trong ứng dụng ghi chú.
+- Đã nhận dạng nhưng chưa chèn: nếu được nhắc, chạm lại vào ô nhập ban đầu rồi chạm nút nổi, hoặc sao chép bản nháp.
+- Tên riêng, kích thước và phiên bản: thêm từ gợi ý hoặc quy tắc theo ngữ cảnh; kiểm tra lại số và đơn vị vì bước chỉnh không thể khôi phục con số nghe sai.
+- Nếu xử lý chậm hoặc không thay đổi, xem trạng thái và chẩn đoán trên máy. Không chia sẻ khóa, bản ghi âm hoặc nội dung trò chuyện.
+
 ## Nhật ký phát triển
 
 | Mốc | Vấn đề và cách xử lý |

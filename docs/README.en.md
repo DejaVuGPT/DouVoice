@@ -10,6 +10,17 @@ DouVoice is a Chinese-first Android dictation tool. Tap the floating button, spe
 
 Open the project in Android Studio with JDK 17, Android SDK 35, and Gradle 8.11.1. The floating button requires Android 13 or later. Enable microphone and accessibility access, then try it in a notes app first. Use your own API credentials. If enabled, cloud transcription sends the current recording to the provider; cloud cleanup sends the current text. The public source contains no maintainer credentials, tokens, recordings, device diagnostics, or signing keys and does not import a private configuration.
 
+## Design references and common issues
+
+**Echo** informed live Qwen transcription, separate optional cleanup, and vocabulary hints in both stages. DouVoice can retry with the current in-memory audio after a disconnect; it does not keep a long-term recording archive. [Echo technical design](https://github.com/robbin/echo/blob/main/docs/design.md)
+
+**Wispr Flow** inspired dictation with an Android floating button while keeping the usual keyboard, plus filler removal, spoken corrections, sentence breaks, and a personal vocabulary. DouVoice inserts drafts only, does not learn by observing edits in other apps, and does not sync the dictionary. [Floating button](https://docs.wisprflow.ai/articles/2809924024-Android-Download-%26-Installation-Guide) · [Smart Formatting and Backtrack](https://docs.wisprflow.ai/articles/5373093536-How-do-I-use-Smart-Formatting-%26-Backtrack)
+
+- **No bubble:** check microphone and accessibility permissions, then try a regular notes field.
+- **Transcribed but not inserted:** if prompted, tap the original input field and then the bubble again, or copy the retained draft.
+- **Names, measurements, versions:** add hints or contextual corrections, and review the numbers and units. Cleanup cannot recover a measurement that was misheard.
+- **Slow or unchanged cleanup:** check the last result and local diagnostics. Network and provider latency varies; please do not post credentials, recordings, or chat text in reports.
+
 ## Development notes
 
 | Milestone | Problem and change |

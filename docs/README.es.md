@@ -10,6 +10,17 @@ DouVoice es una herramienta de dictado para Android pensada principalmente para 
 
 Abre el proyecto en Android Studio con JDK 17, Android SDK 35 y Gradle 8.11.1. El botón flotante requiere Android 13 o posterior. Concede acceso al micrófono y al servicio de accesibilidad y prueba primero en una aplicación de notas. Usa tus propias claves de API. Si activas los servicios en la nube, el proveedor de transcripción recibe el audio actual y el de revisión recibe el texto actual. El código público no incluye claves, tokens, grabaciones, diagnósticos de dispositivos ni claves de firma del responsable del proyecto. Tampoco importa configuraciones privadas.
 
+## Referencias y problemas habituales
+
+**Echo** inspiró la transcripción de Qwen durante la grabación, la revisión opcional por separado y el vocabulario en ambas etapas. DouVoice puede reintentar con el audio de la sesión que siga en memoria, sin guardar un archivo de grabaciones a largo plazo. [Diseño de Echo](https://github.com/robbin/echo/blob/main/docs/design.md)
+
+**Wispr Flow** inspiró el botón flotante sin cambiar de teclado, la eliminación de muletillas, las rectificaciones al hablar y el diccionario personal. DouVoice solo inserta borradores; no observa ediciones de otras aplicaciones ni sincroniza el diccionario. [Botón flotante](https://docs.wisprflow.ai/articles/2809924024-Android-Download-%26-Installation-Guide) · [Formato y rectificaciones](https://docs.wisprflow.ai/articles/5373093536-How-do-I-use-Smart-Formatting-%26-Backtrack)
+
+- Si no aparece el botón, comprueba los permisos de micrófono y accesibilidad y prueba en una aplicación de notas.
+- Si el texto no se inserta, vuelve al campo original y toca el botón si aparece el aviso, o copia el borrador guardado.
+- Añade términos o correcciones con contexto y comprueba las medidas y versiones: la revisión no puede recuperar una cifra mal reconocida.
+- Si tarda o no cambia el texto, revisa el estado y los diagnósticos locales. No compartas claves, grabaciones ni conversaciones.
+
 ## Historial de desarrollo
 
 | Etapa | Problema y solución |
