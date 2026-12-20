@@ -46,3 +46,7 @@
 [DouVoice original UI/VI design kit](design/README.md).
 
 麥克風收音不需要金鑰；即時轉寫建議使用阿里雲百煉的 `qwen3-asr-flash-realtime`；選用的潤飾可用 OpenCode Go `qwen3.8-flash` 或 DeepSeek 官方 `deepseek-flash`。請分開填各服務自己的金鑰，詳細地址與相容介面見 [API 設定指南](API-SETUP.md)。
+
+## 代理與應用程式分流
+
+手機有開代理時，測試更新模型清單或潤飾前，請先關閉代理程式的應用程式分流，不要將豆豆語音排除在代理之外。測試後可恢復原設定。豆豆語音直接由手機呼叫所選服務，不經專案的轉送伺服器。

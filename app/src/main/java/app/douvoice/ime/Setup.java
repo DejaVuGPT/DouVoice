@@ -309,7 +309,7 @@ public final class Setup extends Activity {
   void remember(){
    String k=val(secret);
    if(!catalog.active.key.isEmpty()&&!catalog.active.key.equals(k)){
-    catalog.active.choices.clear();catalog.active.select(catalog.active.model);
+    catalog.active.clearUnverifiedChoices();
    }
    catalog.active.key=k;
   }
@@ -362,7 +362,7 @@ public final class Setup extends Activity {
   void showChoices(){
    ModelCatalog.Profile a=catalog.active;
    String[] items=a.choices.toArray(new String[0]);
-   AlertDialog.Builder b=new AlertDialog.Builder(Setup.this).setTitle("选择润色模型")
+   AlertDialog.Builder b=new AlertDialog.Builder(Setup.this).setTitle(a.listTitle())
     .setSingleChoiceItems(items,new java.util.ArrayList<>(a.choices).indexOf(a.model),(dlg,i)->{
      a.select(items[i]);dlg.dismiss();render();
     }).setNeutralButton("手动填写",(dlg,w)->enter(false)).setNegativeButton("取消",null);
@@ -379,15 +379,19 @@ public final class Setup extends Activity {
     java.util.List<String> ids=new java.util.ArrayList<>();
     String error="";
     try{ids.addAll(ModelCatalog.fetch(a.url,key));}
-    catch(Net.HttpError e){error=" HTTP "+e.code;}
-    catch(Exception ignored){}
+    catch(Net.HttpError e){error="（HTTP "+e.code+"）";}
+    catch(java.io.InterruptedIOException e){error="（连接超时）";}
+    catch(java.net.UnknownHostException e){error="（无法解析域名）";}
+    catch(org.json.JSONException e){error="（返回格式异常）";}
+    catch(Exception ignored){error="（连接失败）";}
     String detail=error;
     runOnUiThread(()->{
-     if(isFinishing()||isDestroyed()||request!=generation||a!=catalog.active||!key.equals(val(secret)))return;
+     if(isFinishing()||isDestroyed()||request!=generation||a!=catalog.active||!OC.equals(a.url)&&!key.equals(val(secret)))return;
      if(ids.isEmpty()){
-      hint.setText("暂时无法获取模型"+detail+"，可手动填写。");toast("未获取到模型"+detail+"，可手动填写");
+      String shown=OC.equals(a.url)?(a.onlineCatalog?"上次目录":"官方备用目录")+" "+a.choices.size()+" 个":"可手动填写";
+      hint.setText("刷新失败"+detail+"，当前显示"+shown+"。");toast("刷新失败"+detail+"，"+shown);
      }else{
-      a.choices.clear();a.choices.addAll(ids);a.select(a.model);hint.setText("已获取 "+ids.size()+" 个模型");
+      a.replaceOnline(ids);hint.setText("已获取 "+ids.size()+" 个模型");
      }
      models.post(()->{if(!isFinishing()&&!isDestroyed()&&request==generation&&a==catalog.active&&hasWindowFocus())showChoices();});
     });

@@ -46,3 +46,7 @@ Licencia del código: [Apache 2.0](../LICENSE). [Borrador del tema fijado](DISCU
 [DouVoice original UI/VI design kit](design/README.md).
 
 La captura por micrófono no requiere clave. Para reconocimiento en directo, usa la clave de Alibaba Model Studio con `qwen3-asr-flash-realtime`. Para la revisión opcional, usa OpenCode Go con `qwen3.8-flash` o DeepSeek con `deepseek-flash`, cada uno con su propia clave. Consulta las direcciones y los requisitos en la [guía de API](API-SETUP.md).
+
+## Proxy y enrutamiento por aplicación
+
+Si usas un proxy, desactiva el enrutamiento por aplicación en el cliente mientras pruebas la lista de modelos o la revisión con IA. No excluyas DouVoice del proxy. Puedes restaurar tus reglas después. DouVoice se conecta desde el teléfono al proveedor elegido, sin un servidor intermediario propio.

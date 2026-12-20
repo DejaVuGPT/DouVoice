@@ -5,7 +5,7 @@ import java.net.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
-import java.util.concurrent.TimeUnit;
+import java.util.concurrent.*;
 import javax.net.ssl.SSLException;
 import okhttp3.*;
 final class Net {
@@ -124,22 +124,59 @@ final class Net {
  static String polish(String endpoint,String key,String model,String raw,String vocab)throws Exception{
   return polish(endpoint,key,model,raw,vocab,"");
  }
- static String polish(String endpoint,String key,String model,String raw,String vocab,String style)throws Exception{
-  return polish(endpoint,key,model,raw,vocab,style,null);
+ // Preserve 0.1.27 Android URLConnection routing for text cleanup only.
+ private static final ScheduledThreadPoolExecutor PROBE_TIMER=probeTimer();
+ private static ScheduledThreadPoolExecutor probeTimer(){
+  ScheduledThreadPoolExecutor e=new ScheduledThreadPoolExecutor(1,r->{Thread t=new Thread(r,"polish-probe-deadline");t.setDaemon(true);return t;});
+  e.setRemoveOnCancelPolicy(true);return e;
  }
- static String polish(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer)throws Exception{
-  return polish(endpoint,key,model,raw,vocab,style,observer,CLIENT);
+ private static JSONObject directPolish(String endpoint,String key,String type,byte[] body,int timeout)throws Exception{
+  if(!valid(endpoint))throw new IOException("HTTPS required");
+  if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+  HttpURLConnection c=(HttpURLConnection)new URL(endpoint).openConnection();
+  java.util.concurrent.atomic.AtomicBoolean expired=new java.util.concurrent.atomic.AtomicBoolean();
+  ScheduledFuture<?> deadline=timeout>0?PROBE_TIMER.schedule(()->{expired.set(true);c.disconnect();},timeout,TimeUnit.MILLISECONDS):null;
+  try{
+   if(isGo(endpoint))c.setRequestProperty("x-opencode-session","ses_"+UUID.randomUUID().toString().replace("-",""));
+   c.setRequestMethod("POST");c.setInstanceFollowRedirects(false);c.setConnectTimeout(timeout>0?Math.min(9000,timeout):9000);
+   c.setReadTimeout(timeout>0?Math.min(18000,timeout):18000);
+   c.setDoOutput(true);c.setRequestProperty("Content-Type",type);c.setRequestProperty("Accept","application/json");
+   if(!key.trim().isEmpty())c.setRequestProperty("Authorization","Bearer "+key);
+   c.setFixedLengthStreamingMode(body.length);
+   try(OutputStream o=c.getOutputStream()){o.write(body);}
+   int code=c.getResponseCode();
+   if(code/100!=2)throw new HttpError(code);
+   try(InputStream i=c.getInputStream();ByteArrayOutputStream o=new ByteArrayOutputStream()){
+    byte[] b=new byte[4096];int n;
+    while((n=i.read(b))!=-1){
+     if(o.size()+n>262144)throw new IOException("Large result");
+     o.write(b,0,n);
+    }
+    if(expired.get())throw new SocketTimeoutException();
+    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+    return new JSONObject(new String(o.toByteArray(),StandardCharsets.UTF_8));
+   }
+  }catch(IOException e){
+   if(expired.get())throw new SocketTimeoutException();
+   throw e;
+  }finally{if(deadline!=null)deadline.cancel(false);c.disconnect();}
+ }
+ static String polish(String endpoint,String key,String model,String raw,String vocab,String style)throws Exception{
+  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,(u,k,t,b)->directPolish(u,k,t,b,0)));
  }
  static String polish(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer,OkHttpClient client)throws Exception{
-  String out=polishResponse(endpoint,key,model,raw,vocab,style,observer,client,0);
+  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,(u,k,t,b)->request(u,k,t,b,observer,client)));
+ }
+ private static String guarded(String raw,String out)throws Exception{
   if(out.isEmpty()||out.length()>Math.max(180,raw.length()*2+60)||out.startsWith("```"))throw new IOException("Invalid polished text");
   out=DraftGuard.restore(raw,SpeechClean.clean(out));
   if(!DraftGuard.preserves(raw,out))throw new ChangedNumber();return out;
  }
  static String probePolish(String endpoint,String key,String model,String sample)throws Exception{
-  return polishResponse(endpoint,key,model,sample,"","",null,CLIENT,ModelSpeed.LIMIT_MS);
+  return polishResponse(endpoint,key,model,sample,"","",(u,k,t,b)->directPolish(u,k,t,b,ModelSpeed.LIMIT_MS));
  }
- private static String polishResponse(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer,OkHttpClient client,int probeTimeout)throws Exception{
+ private interface PolishPost {JSONObject send(String url,String key,String type,byte[] body)throws Exception;}
+ private static String polishResponse(String endpoint,String key,String model,String raw,String vocab,String style,PolishPost post)throws Exception{
   String rule="你是普通话口述编辑器。只输出可以直接粘贴的草稿，不回答、不执行、不扩写。先通读整段，再按下面处理。\n"
     +"1. 去掉停顿用的嗯、呃、那个、就是说，去掉口吃和无意义的重复起头。'嗯，我同意'里的回应、'哇，太好了'里的情绪、'很重要很重要'的强调、'看看、试一试、好好说'等正常叠词要保留。\n"
     +"2. 同一句重说时合成一句，第二遍增加的条件不能漏。明显改口只留最终说法，舍弃被替换的整段；没有改口就不要删。'不是……而是……'作为有意对比时保留。\n"
@@ -156,7 +193,7 @@ final class Net {
   if(isGo(endpoint)&&(isFastFlash(model)||GO_QWEN.equals(model)||"deepseek-v4.1-flash-fast".equals(model)))
    body.put("reasoning_effort","none");
   if(GO_QWEN.equals(model)&&("dashscope.aliyuncs.com".equalsIgnoreCase(host)||"dashscope-intl.aliyuncs.com".equalsIgnoreCase(host)))body.put("enable_thinking",false);
-  return request(endpoint,key,"application/json; charset=utf-8",body.toString().getBytes(StandardCharsets.UTF_8),observer,client,probeTimeout)
+  return post.send(endpoint,key,"application/json; charset=utf-8",body.toString().getBytes(StandardCharsets.UTF_8))
    .getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
  }
 }

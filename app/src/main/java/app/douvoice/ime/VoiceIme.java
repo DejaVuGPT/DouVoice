@@ -143,9 +143,8 @@ public final class VoiceIme extends InputMethodService {
   state=PROCESS;render("AI 润色中…");
   long startedAt=android.os.SystemClock.elapsedRealtime();
   main.postDelayed(()->finishPolish(job,new PolishResult(fallback,"AI 异常回退 · 润色超时").timed(startedAt)),18000);
-  RunTiming run=timing;
   polishRequest=worker.submit(()->{if(job!=seq)return;
-   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab,"",ms->run.retry(false,ms)));
+   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab));
    main.post(()->finishPolish(job,result.timed(startedAt)));
   });
  }

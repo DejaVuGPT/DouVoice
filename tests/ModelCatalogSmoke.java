@@ -33,6 +33,14 @@ class ModelCatalogSmoke {
   JSONObject goList=new JSONObject().put("data",goRows);
   check(ModelCatalog.parse(goList,true).equals(java.util.Arrays.asList("qwen-native","gpt-native","gemini-text")));
   check(ModelCatalog.parse(goList,false).isEmpty());
+  ModelCatalog defaults=new ModelCatalog("[]",ModelCatalog.GO,Net.GO_QWEN,"fake-key");
+  check(defaults.active.choices.size()>10&&defaults.active.choices.contains("glm-5.3-flash"));
+  check(!defaults.active.choices.contains("qwen3-embedding-8b")&&!defaults.active.onlineCatalog);
+  defaults.active.clearUnverifiedChoices();
+  check(defaults.active.choices.contains("kimi-k3")&&defaults.active.model.equals(Net.GO_QWEN));
+  defaults.active.replaceOnline(java.util.Arrays.asList("glm-5.3-flash","kimi-k3"));
+  ModelCatalog reloaded=new ModelCatalog(defaults.save(),ModelCatalog.GO,defaults.active.model,"fake-key");
+  check(reloaded.active.onlineCatalog&&reloaded.active.choices.size()==3&&reloaded.active.key.equals("fake-key"));
   System.out.println("PASS migration, provider switch, key isolation, saved model, custom URLs and model filtering");
  }
 }

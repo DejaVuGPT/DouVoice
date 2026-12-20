@@ -46,3 +46,7 @@ Source license: [Apache 2.0](../LICENSE). [Draft pinned Discussion](DISCUSSION.m
 [DouVoice original UI/VI design kit](design/README.md).
 
 Microphone capture needs no key. For streaming recognition, use an Alibaba Model Studio key with `qwen3-asr-flash-realtime`. For optional cleanup, use an OpenCode Go key with `qwen3.8-flash`, or a DeepSeek API key with `deepseek-flash`. Exact URLs, fallback models and gateway requirements: [API setup guide](API-SETUP.md).
+
+## Proxy and per-app routing
+
+If you use a proxy, turn off per-app routing in the proxy client while testing model refresh or AI cleanup. Do not exclude DouVoice from the proxy. You can restore your rules after testing. DouVoice connects from the phone to the selected provider without a DouVoice relay.

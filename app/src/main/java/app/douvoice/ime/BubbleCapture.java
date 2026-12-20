@@ -37,9 +37,8 @@ public final class BubbleCapture extends Activity {
   corrections=TermCorrections.read(prefs.getString(TermCorrections.PREF,"[]"));
   String url=prefs.getString("url",Setup.DS),key=prefs.getString("key",""),model=prefs.getString("model","");
   configured=Net.valid(url)&&!key.trim().isEmpty()&&!model.trim().isEmpty();
-  RunTiming run=timing;
   String style=getIntent().getStringExtra("style");
-  if(enabled&&configured)plan=new PolishPlan(t->Net.polish(url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style,ms->run.retry(false,ms)));
+  if(enabled&&configured)plan=new PolishPlan(t->Net.polish(url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style));
  }
 
 

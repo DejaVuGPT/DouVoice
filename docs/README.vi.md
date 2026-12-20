@@ -46,3 +46,7 @@ Giấy phép mã nguồn: [Apache 2.0](../LICENSE). [Bản nháp chủ đề ghi
 [DouVoice original UI/VI design kit](design/README.md).
 
 Thu âm bằng micrô không cần khóa. Để nhận dạng trực tiếp, dùng khóa Alibaba Model Studio với `qwen3-asr-flash-realtime`. Để chỉnh văn bản, có thể dùng khóa OpenCode Go với `qwen3.8-flash` hoặc khóa DeepSeek với `deepseek-flash`. Xem địa chỉ và yêu cầu giao thức trong [hướng dẫn API](API-SETUP.md).
+
+## Proxy và định tuyến theo ứng dụng
+
+Nếu dùng proxy, hãy tạm tắt định tuyến theo ứng dụng khi thử làm mới danh sách mô hình hoặc chỉnh văn bản bằng AI. Đừng loại DouVoice khỏi proxy. Bạn có thể khôi phục quy tắc sau khi thử. DouVoice kết nối trực tiếp từ điện thoại đến nhà cung cấp đã chọn, không qua máy chủ trung chuyển của DouVoice.

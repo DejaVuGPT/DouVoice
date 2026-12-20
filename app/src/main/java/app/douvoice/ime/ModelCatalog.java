@@ -1,7 +1,8 @@
 package app.douvoice.ime;
 
-import java.io.IOException;
-import java.net.URI;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import org.json.*;
 
@@ -60,19 +61,44 @@ final class ModelCatalog {
  }
  static List<String> fetch(String endpoint,String key)throws Exception{
   String url=modelsUrl(endpoint);if(url.isEmpty())throw new IOException();
-  JSONObject json=Net.getJson(url,GO.equals(endpoint)?"":key);
+  JSONObject json=GO.equals(endpoint)?fetchGoDirectory():Net.getJson(url,key);
   return parse(json,GO.equals(endpoint));
+ }
+ private static JSONObject fetchGoDirectory()throws Exception{
+  // The Go inference catalog is public. Never attach the user's Key or follow redirects.
+  HttpURLConnection c=(HttpURLConnection)new URL(modelsUrl(GO)).openConnection();
+  try{
+   c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(7000);
+   c.setRequestProperty("Accept","application/json");
+   int code=c.getResponseCode();if(code/100!=2)throw new Net.HttpError(code);
+   try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
+    byte[] b=new byte[4096];int n;
+    while((n=in.read(b))!=-1){if(out.size()+n>2097152)throw new IOException("Large catalog");out.write(b,0,n);}
+    return new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8));
+   }
+  }finally{c.disconnect();}
  }
  static final class Profile {
   final String url;
   String key="",model="";
+  boolean onlineCatalog;
   final LinkedHashSet<String> choices=new LinkedHashSet<>();
   Profile(String url){
    this.url=url;
-   if(GO.equals(url)){choices.add(Net.GO_QWEN);choices.add(Net.GO_DEEPSEEK);}
+   if(GO.equals(url))choices.addAll(GoCatalogSnapshot.IDS);
    if(DS.equals(url))choices.add("deepseek-flash");
   }
   void select(String id){model=id;if(!id.isEmpty())choices.add(id);}
+  void replaceOnline(List<String> ids){
+   choices.clear();choices.addAll(ids);select(model);onlineCatalog=true;
+  }
+  void clearUnverifiedChoices(){
+   if(GO.equals(url))return; // Public Go catalog does not vary with the entered Key.
+   choices.clear();select(model);onlineCatalog=false;
+  }
+  String listTitle(){
+   return !GO.equals(url)?"选择润色模型":onlineCatalog?"选择润色模型 · Go 目录":"选择润色模型 · Go 备用目录";
+  }
  }
  final Map<String,Profile> all=new LinkedHashMap<>();
  Profile active;
@@ -89,7 +115,11 @@ final class ModelCatalog {
     if(!Net.valid(url))continue;
     Profile p=use(url);p.key=o.optString("key","");p.select(o.optString("model",""));
     JSONArray choices=o.optJSONArray("choices");
+    if(choices!=null&&choices.length()>0&&o.optBoolean("onlineCatalog")){
+     p.choices.clear();p.onlineCatalog=true;
+    }
     if(choices!=null)for(int j=0;j<choices.length();j++)p.choices.add(choices.getString(j));
+    p.select(p.model);
    }
   }catch(JSONException ignored){}
   if(Net.valid(current)){Profile p=use(current);p.key=key;p.select(model);}
@@ -99,7 +129,7 @@ final class ModelCatalog {
   JSONArray array=new JSONArray();
   try{
    for(Profile p:all.values())array.put(new JSONObject().put("url",p.url).put("key",p.key)
-    .put("model",p.model).put("choices",new JSONArray(p.choices)));
+    .put("model",p.model).put("onlineCatalog",p.onlineCatalog).put("choices",new JSONArray(p.choices)));
   }catch(JSONException ex){throw new IllegalStateException(ex);}
   return array.toString();
  }
