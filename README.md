@@ -2,7 +2,13 @@
 
 [简体中文](README.md) | [繁體中文](docs/README.zh-TW.md) | [English](docs/README.en.md) | [Español](docs/README.es.md) | [Tiếng Việt](docs/README.vi.md)
 
+豆豆语音是一个 **Android 语音输入法**，面向写代码的人，也适合日常记事和聊天。你可以把 Bug 复现步骤、测试结论、代码评审意见或技术说明直接说出来，让它整理成可编辑草稿，减少在手机上反复切换键盘和手打的时间。
+
 豆豆语音是一个偏重中文口述的 Android 语音输入工具。点悬浮球说话，完成后把文字填到当前输入框，不替换你的日常键盘，也不会自动发送消息。
+
+## 界面与设计
+
+[原创 UI、VI 和录音胶囊模板](docs/design/README.md) · [界面总览](docs/design/douvoice-design-overview.svg)（设计稿，不是当前 APK 截图）
 
 ## 目前能做什么
 

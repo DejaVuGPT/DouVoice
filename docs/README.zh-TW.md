@@ -2,6 +2,8 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
+**豆豆語音是 Android 語音輸入法。** 開發者可以口述 Bug 重現步驟、測試結論和技術備註；也適合日常筆記與聊天，省下在手機上逐字輸入的時間。
+
 Android 中文語音輸入工具。點懸浮球說話，停止後把文字填進目前的輸入欄，不更換原來的鍵盤，也不會自動送出。支援熱詞、本機專用詞更正，以及可選的雲端潤飾。
 
 **相容性：目前只在一台聯想旗下的 Motorola（moto）手機上做過實機測試。** 這台手機上的 X 和企業微信已確認可填字；其他手機未測試，也不代表所有應用程式都相容。
@@ -36,3 +38,5 @@ Android 中文語音輸入工具。點懸浮球說話，停止後把文字填進
 參考范老師的 [Echo 輸入法](https://github.com/robbin/echo)，並受到 [Wispr Flow](https://wisprflow.ai/) 啟發。這是個人專案，依自己的使用習慣、需求與時間更新，沒有固定週期。歡迎回報問題，但不保證回覆、修復或交付日期。請勿貼出金鑰、錄音或聊天內容。
 
 原始碼採用 [Apache 2.0](../LICENSE)。[討論區置頂稿](DISCUSSION.md)。
+
+[DouVoice original UI/VI design kit](design/README.md).

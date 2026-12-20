@@ -1,0 +1,40 @@
+{
+  "description": "DouVoice UI proposal. Not app runtime configuration.",
+  "version": "design-1",
+  "palette": {
+    "background": "#EFF4F3",
+    "surface": "#FFFFFF",
+    "ink": "#102F37",
+    "secondary_text": "#526970",
+    "primary_action": "#116A5D",
+    "on_primary": "#FFFFFF",
+    "recording_accent": "#8FF1CE",
+    "recording_surface": "#162F36",
+    "warning": "#FADBA1",
+    "outline": "#D9E7E3"
+  },
+  "spacing_dp": {
+    "compact": 8,
+    "row_gap": 12,
+    "card_padding": 16,
+    "panel_margin": 24
+  },
+  "radii_dp": {
+    "small": 12,
+    "card": 18,
+    "capsule": 26
+  },
+  "type_sp": {
+    "page_title": 24,
+    "section_title": 16,
+    "body": 16,
+    "caption": 13
+  },
+  "interaction": {
+    "min_touch_target_dp": 48,
+    "reduce_motion": "static wave and state label",
+    "status_uses_color_only": false,
+    "focus": "return only to the confirmed input editor",
+    "send_automatically": false
+  }
+}

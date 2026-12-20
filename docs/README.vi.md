@@ -2,6 +2,8 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
+**DouVoice là phương thức nhập liệu bằng giọng nói trên Android.** Lập trình viên có thể đọc báo cáo lỗi, các bước kiểm thử và ghi chú kỹ thuật thay vì gõ trên điện thoại. Ứng dụng cũng hữu ích cho ghi chú và trò chuyện hằng ngày.
+
 DouVoice là công cụ nhập liệu bằng giọng nói trên Android, ưu tiên tiếng Trung. Chạm nút nổi, nói rồi chèn văn bản vào ô đang nhập. Ứng dụng giữ nguyên bàn phím bạn đang dùng và không tự gửi tin nhắn. Ứng dụng hỗ trợ từ gợi ý khi nhận dạng, sửa thuật ngữ trên thiết bị và tùy chọn chỉnh văn bản qua dịch vụ đám mây.
 
 **Thiết bị đã thử: chỉ một điện thoại Motorola (moto) của Lenovo.** Đã xác nhận chèn được văn bản vào X và WeCom trên điện thoại này. Chưa thử các mẫu máy khác và không bảo đảm tương thích với mọi ứng dụng.
@@ -36,3 +38,5 @@ Mở dự án trong Android Studio với JDK 17, Android SDK 35 và Gradle 8.11.
 Tham khảo [Echo của thầy Fan (范老师)](https://github.com/robbin/echo) và lấy cảm hứng từ [Wispr Flow](https://wisprflow.ai/). Đây là dự án cá nhân, cập nhật theo thói quen sử dụng, nhu cầu và thời gian rảnh của tôi. Hoan nghênh phản hồi, nhưng không cam kết trả lời, sửa lỗi hoặc có lịch cập nhật cố định. Vui lòng không đăng khóa, bản ghi âm hay nội dung trò chuyện.
 
 Giấy phép mã nguồn: [Apache 2.0](../LICENSE). [Bản nháp chủ đề ghim](DISCUSSION.md).
+
+[DouVoice original UI/VI design kit](design/README.md).
