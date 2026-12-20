@@ -8,7 +8,7 @@
 
 **0.1.44 社群測試：Java 與 Kotlin 的操作相同。** 日常安裝建議選較小的 Java 標準版；需要雙擊截圖取字再選 Plus（Android 14 以上、ARM64）。
 
-[版本選擇與建置](BUILD-CHOICE-0.1.44.md) · [Echo 更新對照](ECHO-NOTES-0.1.44.md)
+[版本選擇與建置](BUILD-CHOICE-0.1.44.md)
 
 **0.1.44** 保留聽寫、AI 潤飾與本機錄音，不內建辨識套件，也不要求截圖能力。**0.1.44 Plus** 供 Android 14 以上的 ARM64 手機使用，新增雙擊截圖取字，內建 [Google ML Kit 文字辨識 v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)。套件可辨識文字區塊、行與位置；豆豆只在本機擷取中英文文字，供預覽和複製，不翻譯、不潤飾、不儲存或上傳截圖。Google 的套件可能回傳效能與使用指標，詳見[條款與隱私](https://developers.google.com/ml-kit/terms)。潤飾等候不再和錄音長度綁定。
 

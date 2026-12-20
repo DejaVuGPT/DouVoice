@@ -8,7 +8,7 @@
 
 **0.1.44 社区测试：Java 和 Kotlin 用起来一样。** 日常安装建议选体积更小的 Java 标准版；需要双击截屏取字再选 Plus（Android 14 及以上、ARM64）。想用 Kotlin 开发可下载对应源码。
 
-[版本选择与构建](docs/BUILD-CHOICE-0.1.44.md) · [Echo 更新对照](docs/ECHO-NOTES-0.1.44.md)
+[版本选择与构建](docs/BUILD-CHOICE-0.1.44.md)
 
 ### Plus：Google ML Kit 能做什么？
 

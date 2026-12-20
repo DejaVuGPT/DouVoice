@@ -8,7 +8,7 @@
 
 **0.1.44 community test: Java and Kotlin work the same on Android.** Choose Java Standard for the smaller download. Choose Plus for double-tap screenshot OCR on Android 14 or later (ARM64). Kotlin source is available to developers as a separate download.
 
-[Java vs. Kotlin and build instructions](BUILD-CHOICE-0.1.44.md) · [Echo changes and project differences](ECHO-NOTES-0.1.44.md)
+[Java vs. Kotlin and build instructions](BUILD-CHOICE-0.1.44.md)
 
 **0.1.44** keeps dictation, AI cleanup and local recording without an OCR library or screen capture capability. **0.1.44 Plus** adds double-tap screenshot text extraction on ARM64 devices with Android 14 or later. It bundles [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) for on-device Chinese and English text extraction. ML Kit can detect text blocks, lines and positions; DouVoice uses the plain text for preview and copying, not rewriting or translation. DouVoice does not save or upload the screenshot. Google [discloses SDK usage and performance metrics](https://developers.google.com/ml-kit/terms). Cleanup waiting is no longer tied to recording length.
 

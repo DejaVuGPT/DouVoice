@@ -8,7 +8,7 @@
 
 **0.1.44, versión comunitaria de prueba: Java y Kotlin funcionan igual en Android.** Recomendamos Java estándar por su descarga más pequeña. Plus añade la extracción de texto de capturas con un doble toque en Android 14 o posterior (ARM64).
 
-[Java y Kotlin: instalación y compilación](BUILD-CHOICE-0.1.44.md) · [Cambios de Echo y diferencias](ECHO-NOTES-0.1.44.md)
+[Java y Kotlin: instalación y compilación](BUILD-CHOICE-0.1.44.md)
 
 **0.1.44** conserva el dictado, la revisión con IA y la grabación local, sin biblioteca OCR ni permiso para capturar ventanas. **0.1.44 Plus** añade la extracción de texto con un toque doble en móviles ARM64 con Android 14 o posterior. Incluye [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) para reconocer texto en chino e inglés sin conexión. La biblioteca detecta bloques, líneas y posiciones; DouVoice muestra texto para copiar, sin traducir ni reescribir. DouVoice no guarda ni sube la captura. Google puede recibir métricas de uso y rendimiento, según sus [condiciones y privacidad](https://developers.google.com/ml-kit/terms). La espera de la revisión ya no depende de cuánto dure la grabación.
 

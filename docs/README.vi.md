@@ -8,7 +8,7 @@
 
 **Bản thử nghiệm cộng đồng 0.1.44: Java và Kotlin hoạt động giống nhau trên Android.** Nên chọn bản Java Tiêu chuẩn vì tệp tải xuống nhỏ hơn. Bản Plus có OCR ảnh chụp màn hình khi chạm hai lần trên Android 14 trở lên (ARM64).
 
-[Chọn Java hoặc Kotlin và cách biên dịch](BUILD-CHOICE-0.1.44.md) · [Thay đổi của Echo và những điểm khác biệt](ECHO-NOTES-0.1.44.md)
+[Chọn Java hoặc Kotlin và cách biên dịch](BUILD-CHOICE-0.1.44.md)
 
 **0.1.44** giữ tính năng nhập giọng nói, chỉnh văn bản bằng AI và ghi âm cục bộ. Bản này không kèm thư viện OCR và không có quyền chụp cửa sổ. **0.1.44 Plus** thêm chức năng chạm đúp để lấy chữ trên thiết bị ARM64 chạy Android 14 trở lên. [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) nhận dạng chữ Trung và Anh ngay trên máy, có thể xác định khối chữ, dòng và vị trí. DouVoice chỉ hiện chữ để xem và sao chép, không dịch hay chỉnh sửa. Ứng dụng không lưu hoặc tải ảnh chụp lên mạng. Google có thể nhận số liệu sử dụng và hiệu năng theo [điều khoản và quyền riêng tư](https://developers.google.com/ml-kit/terms). Thời gian chờ chỉnh văn bản không còn phụ thuộc vào độ dài bản ghi.
 
