@@ -2,6 +2,8 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
+[下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases)
+
 **豆豆語音是 Android AI 語音輸入法。** 開發者可以口述 Bug 重現步驟、測試結論和技術備註；也適合日常筆記與聊天，省下在手機上逐字輸入的時間。
 
 以中文口述為主，支援 AI 語音辨識。點懸浮球說話，停止後把文字填進目前的輸入欄，不更換原來的鍵盤，也不會自動送出。支援熱詞、本機專用詞更正，以及可選的雲端潤飾。

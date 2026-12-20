@@ -1,5 +1,7 @@
 # API 配置指南
 
+社区版 APK 下载：[GitHub Releases](https://github.com/DejaVuGPT/DouVoice/releases)。
+
 回到 [项目首页](../README.md)。下列内容说明的是 **DouVoice 0.1.26 实际实现的设置**，不是任意语音或聊天 API 都能直接填进去。示例从不包含有效 Token。
 
 ## 先区分三个步骤
