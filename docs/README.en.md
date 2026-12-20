@@ -55,4 +55,4 @@ If you use a proxy, turn off per-app routing in the proxy client while testing m
 
 ## Local recording and button size
 
-Tap to dictate, or hold for 3 seconds to start a separate local recording. Stop, then choose Save or Delete. Saved audio can be played or exported from Local Recordings; it is not automatically uploaded or transcribed. Locking the device or leaving the recording card discards unsaved audio. Appearance & Gestures offers three button sizes.
+Tap to dictate, or hold for 3 seconds to start a separate local recording. Stop, then choose Save or Delete. Saved audio can be played or exported from Local Recordings; it is not automatically uploaded or transcribed. Locking the device or leaving the recording card discards unsaved audio. In version 0.1.34 and later, use the slider in Appearance & Gestures to set the button diameter from 48 to 76 dp. Drag to preview and release to save. Updating keeps your previous size.

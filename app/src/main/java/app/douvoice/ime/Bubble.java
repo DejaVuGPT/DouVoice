@@ -26,7 +26,7 @@ public final class Bubble extends AccessibilityService {
  String state="服务尚未连接";
  final SharedPreferences.OnSharedPreferenceChangeListener changes=(p,k)->{
   if("bubble".equals(k)&&!p.getBoolean(k,false))cancel();
-  if("bubble".equals(k)||"pin".equals(k)||"left".equals(k)||"horizontal".equals(k)||"glyph".equals(k)||"transparency".equals(k)||"height".equals(k)||"bubbleSize".equals(k))schedule();
+  if("bubble".equals(k)||"pin".equals(k)||"left".equals(k)||"horizontal".equals(k)||"glyph".equals(k)||"transparency".equals(k)||"height".equals(k)||(BubbleRules.DIAMETER_KEY.equals(k)||BubbleRules.LEGACY_SIZE_KEY.equals(k)))schedule();
  };
  class Hook extends InputMethod {
   int a=-1,b=-1,compA=-1,compB=-1;long session;
@@ -159,7 +159,7 @@ public final class Bubble extends AccessibilityService {
   }catch(RuntimeException e){state="系统未允许绘制悬浮球 · "+e.getClass().getSimpleName();}
  }
  int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
- int ballSize(SharedPreferences p){return dp(BubbleRules.diameter(p.getInt("bubbleSize",1)));}
+ int ballSize(SharedPreferences p){return dp(Setup.bubbleDiameter(p));}
  boolean dragging;
  class Drag implements View.OnTouchListener {
   float x,y;int start,startX,slop,size;boolean multiTouch;

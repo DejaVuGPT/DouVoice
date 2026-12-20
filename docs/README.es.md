@@ -55,4 +55,4 @@ Si usas un proxy, desactiva el enrutamiento por aplicación en el cliente mientr
 
 ## Grabación local y tamaño del botón
 
-Toca para dictar o mantén pulsado 3 segundos para iniciar una grabación local. Detén la grabación y elige si quieres guardarla o borrarla. Puedes reproducir o exportar el audio guardado, sin subirlo ni transcribirlo automáticamente. Al bloquear el móvil o salir de la pantalla de grabación se descarta el audio no guardado. Hay tres tamaños de botón.
+Toca para dictar o mantén pulsado 3 segundos para iniciar una grabación local. Detén la grabación y elige si quieres guardarla o borrarla. Puedes reproducir o exportar el audio guardado, sin subirlo ni transcribirlo automáticamente. Al bloquear el móvil o salir de la pantalla de grabación se descarta el audio no guardado. A partir de la versión 0.1.34, puedes ajustar el diámetro del botón de 48 a 76 dp con un control deslizante en Apariencia y gestos. Arrastra para ver el cambio y suelta para guardarlo. La actualización conserva el tamaño anterior.

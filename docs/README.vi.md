@@ -55,4 +55,4 @@ Nếu dùng proxy, hãy tạm tắt định tuyến theo ứng dụng khi thử 
 
 ## Ghi âm cục bộ và kích cỡ nút nổi
 
-Chạm để nhập giọng nói, hoặc nhấn giữ 3 giây để ghi âm cục bộ. Dừng ghi rồi chọn lưu hoặc xóa. Bản ghi đã lưu có thể phát lại hoặc xuất; không tự động tải lên hay chuyển thành văn bản. Khóa máy hoặc rời thẻ ghi âm sẽ hủy bản chưa lưu. Có ba kích cỡ nút nổi.
+Chạm để nhập giọng nói, hoặc nhấn giữ 3 giây để ghi âm cục bộ. Dừng ghi rồi chọn lưu hoặc xóa. Bản ghi đã lưu có thể phát lại hoặc xuất; không tự động tải lên hay chuyển thành văn bản. Khóa máy hoặc rời thẻ ghi âm sẽ hủy bản chưa lưu. Từ phiên bản 0.1.34, dùng thanh trượt trong mục Giao diện và cử chỉ để chỉnh đường kính nút nổi từ 48 đến 76 dp. Kéo để xem trước và thả để lưu. Khi cập nhật, kích cỡ cũ vẫn được giữ lại.

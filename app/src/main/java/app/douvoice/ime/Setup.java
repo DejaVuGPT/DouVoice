@@ -156,27 +156,35 @@ public final class Setup extends Activity {
   label(title,25,true).setPadding(dp(5),0,0,dp(16));
  }
  void openPanel(String panel){startActivity(new Intent(this,Setup.class).putExtra("panel",panel));}
+ static int bubbleDiameter(SharedPreferences p){
+  return BubbleRules.diameter(p.getInt(BubbleRules.DIAMETER_KEY,0),p.getInt(BubbleRules.LEGACY_SIZE_KEY,1));
+ }
  void bubblePanel(SharedPreferences p){
   card();label("玻璃悬浮球",18,true);
   android.widget.FrameLayout sampleHolder=new android.widget.FrameLayout(this);
   sampleHolder.setBackground(rounded(0xFF20454A,16));
-  box.addView(sampleHolder,new LinearLayout.LayoutParams(-1,dp(82)));
+  box.addView(sampleHolder,new LinearLayout.LayoutParams(-1,dp(94)));
   ImageView sample=new ImageView(this);sample.setImageResource(glyph(p));
   sample.setScaleType(ImageView.ScaleType.FIT_CENTER);
-  int size=dp(BubbleRules.diameter(p.getInt("bubbleSize",1)));
+  int diameter=bubbleDiameter(p),size=dp(diameter);
   sampleHolder.addView(sample,new android.widget.FrameLayout.LayoutParams(size,size,Gravity.CENTER));
   label("悬浮球大小",14,true);
-  RadioGroup sizes=new RadioGroup(this);sizes.setOrientation(LinearLayout.HORIZONTAL);box.addView(sizes);
-  String[] labels={"小","中","大"};
-  for(int i=0;i<labels.length;i++){
-   RadioButton r=new RadioButton(this);r.setId(120+i);r.setText(labels[i]);r.setMinHeight(dp(48));
-   r.setContentDescription("悬浮球大小："+labels[i]);sizes.addView(r,new RadioGroup.LayoutParams(0,-2,1));
-  }
-  sizes.check(120+BubbleRules.clamp(p.getInt("bubbleSize",1),0,2));
-  sizes.setOnCheckedChangeListener((g,id)->{
-   if(id<120||id>122)return;
-   p.edit().putInt("bubbleSize",id-120).apply();
-   int px=dp(BubbleRules.diameter(id-120));sample.setLayoutParams(new android.widget.FrameLayout.LayoutParams(px,px,Gravity.CENTER));
+  SeekBar sizeBar=new SeekBar(this);sizeBar.setMax(BubbleRules.MAX_DIAMETER-BubbleRules.MIN_DIAMETER);
+  sizeBar.setProgress(diameter-BubbleRules.MIN_DIAMETER);sizeBar.setMinHeight(dp(48));
+  sizeBar.setContentDescription("悬浮球大小");box.addView(sizeBar);
+  sizeBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+   boolean dragging;
+   void save(int value){
+    int next=BubbleRules.MIN_DIAMETER+value;
+    if(next!=bubbleDiameter(p))p.edit().putInt(BubbleRules.DIAMETER_KEY,next).apply();
+   }
+   public void onProgressChanged(SeekBar bar,int value,boolean user){
+    int px=dp(BubbleRules.MIN_DIAMETER+value);
+    sample.setLayoutParams(new android.widget.FrameLayout.LayoutParams(px,px,Gravity.CENTER));
+    if(user&&!dragging)save(value);
+   }
+   public void onStartTrackingTouch(SeekBar bar){dragging=true;}
+   public void onStopTrackingTouch(SeekBar bar){dragging=false;save(bar.getProgress());}
   });
   Switch symbol=toggle("使用麦克风图标",p.getBoolean("glyph",false));
   symbol.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("glyph",on).apply();sample.setImageResource(glyph(p));});

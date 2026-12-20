@@ -10,7 +10,13 @@ final class BubbleRules {
  static boolean waitForWindow(int original,int active,boolean ownCard,int attempt){
   return original>=0&&active!=original&&(active<0||ownCard)&&attempt<30;
  }
- static int diameter(int size){return size==0?48:size==2?66:54;}
+ static final int MIN_DIAMETER=48, DEFAULT_DIAMETER=54, MAX_DIAMETER=76;
+ // A separate dp preference keeps the previous small/medium/large selection on upgrade.
+ static final String DIAMETER_KEY="bubbleSizeDp", LEGACY_SIZE_KEY="bubbleSize";
+ static int diameter(int savedDp,int legacySize){
+  if(savedDp>0)return clamp(savedDp,MIN_DIAMETER,MAX_DIAMETER);
+  return legacySize==0?48:legacySize==2?66:DEFAULT_DIAMETER;
+ }
  static int edge(int span,int diameter,int margin){return Math.max(margin,span-diameter-margin);}
  static int bottom(int screen,int keyboard,int diameter,int keyboardGap,int screenGap){
   return Math.min(screen-diameter-screenGap,keyboard-diameter-keyboardGap);
