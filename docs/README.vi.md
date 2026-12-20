@@ -1,0 +1,27 @@
+# DouVoice
+
+[简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
+
+DouVoice là công cụ nhập liệu bằng giọng nói trên Android, ưu tiên tiếng Trung. Chạm nút nổi, nói rồi chèn văn bản vào ô đang nhập. Ứng dụng giữ nguyên bàn phím bạn đang dùng và không tự gửi tin nhắn. Ứng dụng hỗ trợ từ gợi ý khi nhận dạng, sửa thuật ngữ trên thiết bị và tùy chọn chỉnh văn bản qua dịch vụ đám mây.
+
+**Thiết bị đã thử: chỉ một điện thoại Motorola (moto) của Lenovo.** Đã xác nhận chèn được văn bản vào X và WeCom trên điện thoại này. Chưa thử các mẫu máy khác và không bảo đảm tương thích với mọi ứng dụng.
+
+## Biên dịch và quyền riêng tư
+
+Mở dự án trong Android Studio với JDK 17, Android SDK 35 và Gradle 8.11.1. Nút nổi yêu cầu Android 13 trở lên. Bật quyền micrô và dịch vụ hỗ trợ tiếp cận, rồi thử trong ứng dụng ghi chú trước. Nếu dùng dịch vụ đám mây, hãy nhập khóa API của bạn. Dịch vụ nhận dạng nhận âm thanh của lượt đọc hiện tại; dịch vụ chỉnh văn bản nhận văn bản của lượt đó. Mã nguồn công khai không chứa khóa API, mã thông báo, bản ghi âm, nhật ký chẩn đoán hay khóa ký của người phát triển, và không nhập cấu hình riêng.
+
+## Nhật ký phát triển
+
+| Mốc | Vấn đề và cách xử lý |
+| --- | --- |
+| 0.1.1 | Thêm nút nổi tùy chọn mà không thay bàn phím đang dùng. |
+| 0.1.12 | Khi mất kết nối, bản chép lời có thể thiếu một đoạn. Tách việc thu âm khỏi truyền dữ liệu để gửi lại phần âm thanh còn trong bộ nhớ sau khi kết nối lại. |
+| 0.1.13–0.1.17 | Chỉnh lại toàn bộ lượt đọc thay vì từng mẩu, thêm chẩn đoán trên máy, không ép thêm dấu chấm vào cụm từ ngắn và bảo toàn số, phiên bản cùng ý phủ định. |
+| 0.1.18–0.1.23 | Thêm sửa thuật ngữ trên máy. Có trường hợp nhận dạng xong nhưng không chèn được sau khi bảng ghi âm đóng. Chẩn đoán cho thấy kết nối với ô nhập chưa được khôi phục. Bản 0.1.23 chỉ yêu cầu lấy lại tiêu điểm khi xác nhận đó là chính ô nhập trống ban đầu. |
+| Bản công khai | Chuẩn bị mã nguồn sạch từ 0.1.23, không kèm cuộc trò chuyện phát triển, bản ghi âm hay nhật ký chẩn đoán gốc. |
+
+## Ghi công và bảo trì
+
+Tham khảo [Echo của thầy Fan (范老师)](https://github.com/robbin/echo) và lấy cảm hứng từ [Wispr Flow](https://wisprflow.ai/). Đây là dự án cá nhân, cập nhật theo thói quen sử dụng, nhu cầu và thời gian rảnh của tôi. Hoan nghênh phản hồi, nhưng không cam kết trả lời, sửa lỗi hoặc có lịch cập nhật cố định. Vui lòng không đăng khóa, bản ghi âm hay nội dung trò chuyện.
+
+Giấy phép mã nguồn: [Apache 2.0](../LICENSE). [Bản nháp chủ đề ghim](DISCUSSION.md).

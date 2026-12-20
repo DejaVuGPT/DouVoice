@@ -1,0 +1,15 @@
+package app.douvoice.ime;
+public final class JournalSmoke {
+ static void check(boolean b){if(!b)throw new AssertionError();}
+ public static void main(String[] args){
+  String data="";
+  for(int i=0;i<55;i++)data=VoiceJournal.append("0\t"+i+"\t悬浮球\tPOLISH\tAUTH\t401",data);
+  check(data.split("\n").length==50&&data.startsWith("0\t54\t"));
+  String report=VoiceJournal.report(data+"\n0\t777\tillicit-value\tINSERT\tTARGET_CHANGED\t999\n0\t17\tforbidden\tINSERT\tBAD_VALUE\t123","0.1.14");
+  check(report.contains("鉴权失败 | 401")&&report.contains("原输入目标已变更")&&!report.contains("illicit-value")&&!report.contains("forbidden")&&!report.contains("999"));
+  check(VoiceJournal.code(1000)==0&&VoiceJournal.code(12)==12);
+  check(PolishResult.finish("内容。",false,false,"",t->t).why==VoiceJournal.Reason.POLISH_OFF);
+  check(PolishResult.finish("内容。",true,true,"",t->{throw new Net.HttpError(401);}).code==401);
+  System.out.println("PASS journal cap, stable codes, privacy, skip and fallback routing");
+ }
+}

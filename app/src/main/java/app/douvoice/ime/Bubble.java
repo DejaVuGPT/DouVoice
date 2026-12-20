@@ -1,0 +1,271 @@
+package app.douvoice.ime;
+import static app.douvoice.ime.VoiceJournal.Step.*;
+import static app.douvoice.ime.VoiceJournal.Reason.*;
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.InputMethod;
+import android.app.KeyguardManager;
+import android.content.*;
+import android.graphics.*;
+import android.os.*;
+import android.view.*;
+import android.view.accessibility.*;
+import android.view.inputmethod.EditorInfo;
+import android.widget.*;
+
+public final class Bubble extends AccessibilityService {
+ static Bubble instance;
+ final Handler h=new Handler(Looper.getMainLooper());
+ final Runnable update=()->{queued=false;String before=this.state;refresh();if(!this.state.equals(before))Setup.statusChanged();};
+ boolean queued,busy,captureReady;int seq;long previewUntil;
+ WindowManager wm;WindowManager.LayoutParams params;ImageButton dot;
+ AccessibilityNodeInfo origin; String originalPackage;int originalWindow,originalField,selA,selB;long originalSession;boolean originalEmpty,originalTextEditor,focusRequested,focusAccepted;
+ Hook hook;
+ String retryText,retryPackage;long retryTask,retryUntil;
+ String state="服务尚未连接";
+ final SharedPreferences.OnSharedPreferenceChangeListener changes=(p,k)->{
+  if("bubble".equals(k)&&!p.getBoolean(k,false))cancel();
+  if("bubble".equals(k)||"pin".equals(k)||"left".equals(k)||"horizontal".equals(k)||"glyph".equals(k)||"transparency".equals(k)||"height".equals(k))schedule();
+ };
+ class Hook extends InputMethod {
+  int a=-1,b=-1,compA=-1,compB=-1;long session;
+  Hook(){super(Bubble.this);}
+  @Override public void onStartInput(EditorInfo e,boolean restarting){super.onStartInput(e,restarting);session++;a=e.initialSelStart;b=e.initialSelEnd;compA=compB=-1;schedule();}
+  @Override public void onFinishInput(){super.onFinishInput();session++;a=b=compA=compB=-1;schedule();}
+  @Override public void onUpdateSelection(int x,int y,int na,int nb,int ca,int cb){a=na;b=nb;compA=ca;compB=cb;}
+ }
+ @Override public InputMethod onCreateInputMethod(){hook=new Hook();return hook;}
+ @Override protected void onServiceConnected(){
+  instance=this;wm=getSystemService(WindowManager.class);state="无障碍已连接";Setup.prefs(this).registerOnSharedPreferenceChangeListener(changes);
+  Setup.statusChanged();schedule();h.postDelayed(this::schedule,300);
+ }
+ @Override public void onAccessibilityEvent(AccessibilityEvent e){schedule();}
+ void schedule(){if(!queued){queued=true;h.postDelayed(update,16);}}
+ @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);schedule();}
+ @Override public void onInterrupt(){cancel();hide();}
+ @Override public void onDestroy(){Setup.prefs(this).unregisterOnSharedPreferenceChangeListener(changes);cancel();hide();h.removeCallbacksAndMessages(null);if(instance==this)instance=null;Setup.statusChanged();super.onDestroy();}
+ void release(AccessibilityNodeInfo n){if(n!=null&&Build.VERSION.SDK_INT<33)n.recycle();}
+ boolean privateNode(AccessibilityNodeInfo n){return n!=null&&(n.isPassword()||Build.VERSION.SDK_INT>=34&&n.isAccessibilityDataSensitive());}
+ boolean editableNode(AccessibilityNodeInfo n){return n!=null&&n.isEditable()&&!privateNode(n)&&n.isEnabled()&&n.isVisibleToUser();}
+ boolean textNode(AccessibilityNodeInfo n){return editableNode(n)&&n.isFocused();}
+ EditorInfo editor(){return Build.VERSION.SDK_INT>=33&&hook!=null&&hook.getCurrentInputStarted()?hook.getCurrentInputEditorInfo():null;}
+ AccessibilityNodeInfo focused(){return findFocus(AccessibilityNodeInfo.FOCUS_INPUT);}
+ AccessibilityNodeInfo focusedIn(int window){
+  if(window<0)return null;
+  AccessibilityNodeInfo n=focused();
+  if(n!=null&&n.getWindowId()==window&&(textNode(n)||n.isPassword()))return n;
+  release(n);
+  // The accessibility overlay / keyboard can temporarily own the global focus.
+  // Inspect the input focus only inside the one foreground application window.
+  for(AccessibilityWindowInfo w:getWindows())if(w.getId()==window&&w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION){
+   AccessibilityNodeInfo root=w.getRoot();
+   if(root==null)return null;
+   try{return root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT);}finally{release(root);}
+  }
+  return null;
+ }
+ boolean supported(EditorInfo e, AccessibilityNodeInfo n){return e!=null&&VoiceIme.accepts(e.inputType)&&!privateNode(n);}
+ int activeWindow(){
+  int id=-1;
+  for(AccessibilityWindowInfo w:getWindows())if(w.getType()==AccessibilityWindowInfo.TYPE_APPLICATION){
+   if(w.isFocused())return w.getId();
+   if(w.isActive())id=w.getId();
+  }
+  return id;
+ }
+ String nodePackage(AccessibilityNodeInfo n){return n==null||n.getPackageName()==null?null:n.getPackageName().toString();}
+ boolean empty(AccessibilityNodeInfo n){return n!=null&&(n.isShowingHintText()||android.text.TextUtils.isEmpty(n.getText()));}
+ boolean nodeAllowsEntry(AccessibilityNodeInfo n,boolean matchingTextEditor){
+  return n!=null&&BubbleRules.customTextNode(textNode(n),matchingTextEditor,n.getInputType(),VoiceIme.accepts(n.getInputType()))&&
+    n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT);
+ }
+ int imeTop(int fallback){
+  for(AccessibilityWindowInfo w:getWindows())if(w.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){Rect r=new Rect();w.getBoundsInScreen(r);return r.top;}
+  return fallback;
+ }
+ void preview(){previewUntil=SystemClock.uptimeMillis()+6500;schedule();h.postDelayed(this::schedule,6600);}
+ void refresh(){
+  if(wm==null)return;
+  boolean preview=SystemClock.uptimeMillis()<previewUntil;
+  SharedPreferences p=Setup.prefs(this);
+  if((!p.getBoolean("bubble",true)&&!preview)||busy||getSystemService(KeyguardManager.class).isKeyguardLocked()){state=busy?"正在录音或整理":"悬浮球已关闭或屏幕锁定";hide();return;}
+  if(Build.VERSION.SDK_INT<33&&!preview){state="悬浮球需要 Android 13 或以上";hide();return;}
+  EditorInfo info=editor();AccessibilityNodeInfo n=focused();
+  boolean secure=privateNode(n)||(info!=null&&!VoiceIme.accepts(info.inputType)&&info.inputType!=0);
+  boolean show=BubbleRules.show(preview,secure,p.getBoolean("pin",true),supported(info,n),textNode(n));release(n);
+  if(!show){state=secure?"敏感或非文字输入框已隐藏":"已连接 · 等待文字输入框";hide();return;}
+  int side=Gravity.LEFT;
+  android.util.DisplayMetrics d=getResources().getDisplayMetrics();
+
+  int bottom=Math.min(d.heightPixels-dp(100),imeTop(d.heightPixels)-dp(62));
+  int y=BubbleRules.clamp(Math.round(d.heightPixels*p.getFloat("height",.68f)),dp(48),bottom);
+  if(dragging)return;
+  int x=BubbleRules.position(p.getFloat("horizontal",p.getBoolean("left",false)?0f:1f),d.widthPixels,dp(54),dp(8));
+  if(dot!=null){
+   dot.setImageResource(Setup.glyph(p));if(!dot.isPressed())dot.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));
+   if(params.x!=x||params.y!=y||params.gravity!=(Gravity.TOP|side)){params.x=x;params.y=y;params.gravity=Gravity.TOP|side;try{wm.updateViewLayout(dot,params);}catch(RuntimeException ex){hide();state="系统拒绝调整悬浮球位置";return;}}
+   state="悬浮球已显示";return;
+  }
+  ImageButton v=new ImageButton(this);v.setImageResource(Setup.glyph(p));v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setPadding(0,0,0,0);
+  v.setBackgroundColor(Color.TRANSPARENT);v.setContentDescription("开始语音输入");v.setOnClickListener(w->begin());v.setOnTouchListener(new Drag());
+  WindowManager.LayoutParams a=new WindowManager.LayoutParams(dp(54),dp(54),WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
+  a.gravity=Gravity.TOP|side;a.x=x;a.y=y;
+  try{wm.addView(v,a);dot=v;params=a;state="悬浮球已显示";}catch(RuntimeException e){state="系统未允许绘制悬浮球 · "+e.getClass().getSimpleName();}
+ }
+ int dp(int n){return Math.round(getResources().getDisplayMetrics().density*n);}
+ boolean dragging;
+ class Drag implements View.OnTouchListener {
+  float x,y;int start,startX,slop;
+  public boolean onTouch(View v,MotionEvent e){
+   if(v!=dot||params==null)return false;
+   SharedPreferences p=Setup.prefs(Bubble.this);
+   switch(e.getActionMasked()){
+    case MotionEvent.ACTION_DOWN:
+     x=e.getRawX();y=e.getRawY();start=params.y;startX=params.x;
+     slop=BubbleRules.threshold(p.getInt("touch",1),ViewConfiguration.get(Bubble.this).getScaledTouchSlop());
+     v.setPressed(true);v.setAlpha(1f);return true;
+    case MotionEvent.ACTION_MOVE:
+     if(!dragging&&Math.hypot(e.getRawX()-x,e.getRawY()-y)<=slop)return true;
+     dragging=true;
+     android.util.DisplayMetrics d=getResources().getDisplayMetrics();
+     params.x=BubbleRules.clamp(startX+Math.round(e.getRawX()-x),dp(8),d.widthPixels-dp(62));
+     params.y=BubbleRules.clamp(start+Math.round(e.getRawY()-y),dp(48),Math.min(d.heightPixels-dp(100),imeTop(d.heightPixels)-dp(62)));
+     try{wm.updateViewLayout(dot,params);}catch(RuntimeException ex){hide();}
+     return true;
+    case MotionEvent.ACTION_UP:
+     v.setPressed(false);v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));
+     if(!dragging){if(Math.hypot(e.getRawX()-x,e.getRawY()-y)<=slop)v.performClick();return true;}
+     dragging=false;
+     float horizontal=(float)(params.x-dp(8))/Math.max(1,getResources().getDisplayMetrics().widthPixels-dp(54)-2*dp(8));
+     p.edit().putFloat("horizontal",horizontal).putBoolean("left",horizontal<.5f).putFloat("height",(float)params.y/getResources().getDisplayMetrics().heightPixels).apply();
+     schedule();return true;
+    case MotionEvent.ACTION_CANCEL:
+     v.setPressed(false);v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));dragging=false;schedule();return true;
+   }
+   return true;
+  }
+ }
+ void hide(){dragging=false;if(dot!=null){try{wm.removeViewImmediate(dot);}catch(RuntimeException ignored){}dot=null;params=null;}}
+ void begin(){
+  if(SystemClock.uptimeMillis()<previewUntil){toast("悬浮球显示正常。到备忘录点输入框后再录音。");return;}
+  int window=activeWindow();
+  AccessibilityNodeInfo n=focusedIn(window);EditorInfo e=editor();
+  if(retryText!=null&&SystemClock.uptimeMillis()<retryUntil&&retryText==BubbleCapture.recovery){
+   if(retryPackage!=null&&((e!=null&&retryPackage.equals(e.packageName))||retryPackage.equals(nodePackage(n)))){
+    retryCurrent(n,e,window);release(n);return;
+   }
+   clearRetry();
+  }
+  if(getSystemService(KeyguardManager.class).isKeyguardLocked()||privateNode(n)||
+     (e!=null&&e.inputType!=0&&!VoiceIme.accepts(e.inputType))){release(n);hide();return;}
+  boolean hasNode=textNode(n)&&n.getWindowId()==window;
+  boolean target=supported(e,n)&&hook.getCurrentInputConnection()!=null&&window>=0&&hook.compA<0&&
+    (!hasNode||e.packageName!=null&&e.packageName.equals(nodePackage(n)));
+  originalTextEditor=hasNode&&supported(e,n)&&e.packageName!=null&&e.packageName.equals(nodePackage(n));
+  boolean nativeTarget=hasNode&&nodeAllowsEntry(n,originalTextEditor)&&empty(n);
+  originalEmpty=hasNode&&empty(n);
+  if(hasNode&&(target||nativeTarget)){origin=n;}else{release(n);origin=null;}
+  originalPackage=target?e.packageName:nativeTarget?nodePackage(origin):null;
+  originalWindow=window;originalField=target?e.fieldId:-1;
+  originalSession=target?hook.session:-1;selA=target?hook.a:-1;selB=target?hook.b:-1;
+  focusRequested=false;focusAccepted=false;
+  long task=VoiceJournal.task();int token=++seq;busy=true;captureReady=false;
+  h.postDelayed(()->{if(matches(token)&&!captureReady){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);cancel();schedule();toast("录音卡片未打开，请再点一下");}},2200);
+  int y=params==null?dp(150):params.y,x=params==null?dp(10):params.x;hide();
+  try{startActivity(new Intent(this,BubbleCapture.class).putExtra("task",task).putExtra("token",token).putExtra("y",y)
+    .putExtra("x",x).putExtra("search",target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));}
+  catch(RuntimeException ex){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);cancel();schedule();toast("系统不允许打开录音卡片");}
+ }
+ void captureStarted(int token){if(matches(token))captureReady=true;}
+ boolean matches(int token){return busy&&seq==token&&Setup.prefs(this).getBoolean("bubble",true);}
+ void cancel(){++seq;busy=false;release(origin);origin=null;originalPackage=null;}
+ void aborted(int token){if(matches(token)){cancel();schedule();}}
+ void deliver(int token,String value,long task){if(matches(token))h.postDelayed(()->insert(token,value,0,task),110);else VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);}
+ void insert(int token,String value,int attempt,long task){
+  if(!matches(token)){VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);return;}
+  if(getSystemService(KeyguardManager.class).isKeyguardLocked()){VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);cancel();schedule();return;}
+  EditorInfo e=editor();
+  int foreground=activeWindow();
+  boolean sameWindow=foreground>=0&&foreground==originalWindow;
+  AccessibilityNodeInfo n=sameWindow?focusedIn(foreground):null;
+  boolean sameNode=textNode(n)&&origin!=null&&origin.equals(n)&&n.getWindowId()==originalWindow&&
+     originalPackage!=null&&originalPackage.equals(nodePackage(n));
+  boolean otherEditor=n!=null&&n.isFocused()&&n.isEditable()&&!sameNode&&origin!=null;
+  if(attempt>=3&&attempt<15&&BubbleRules.canRefocus(e==null,sameWindow,origin!=null,otherEditor||privateNode(n),originalEmpty,focusRequested)){
+   focusRequested=true;
+   try {
+    // Never search for an alternate editor or simulate a tap. Ask Android to
+    // restore input focus only on the very same recorded node, if still empty.
+    if(origin.refresh()&&editableNode(origin)&&origin.isFocusable()&&origin.getWindowId()==foreground&&
+      originalPackage!=null&&originalPackage.equals(nodePackage(origin))&&
+      (VoiceIme.accepts(origin.getInputType())||origin.getInputType()==0&&originalTextEditor)&&empty(origin)&&
+      BubbleRules.noNewSelection(selA,selB,origin.getTextSelectionStart(),origin.getTextSelectionEnd())&&
+      origin.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS)){
+     focusAccepted=origin.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS.getId());
+     if(focusAccepted){
+      release(n);
+      h.postDelayed(()->insert(token,value,attempt+1,task),150);
+      return;
+     }
+    }
+   }catch(RuntimeException ignored){}
+  }
+  boolean sameEditor=e!=null&&hook!=null&&originalSession>=0&&!otherEditor&&
+    BubbleRules.target(supported(e,n),sameWindow,originalPackage,e.packageName,originalField,e.fieldId,
+    origin!=null,sameNode,hook.session==originalSession,selA,selB,hook.a,hook.b,hook.compA);
+  boolean sent=false,dispatched=false;
+  if(sameEditor&&hook.getCurrentInputConnection()!=null){
+   // This API returns void. Do not retry or use a second route once dispatched.
+   dispatched=true;
+   try{hook.getCurrentInputConnection().commitText(value,1,null);sent=true;}catch(RuntimeException ignored){}
+  }
+  if(!dispatched&&originalPackage!=null&&attempt<15){
+   release(n);h.postDelayed(()->insert(token,value,attempt+1,task),100);return;
+  }
+  boolean knownEditor=originalTextEditor&&(e==null||supported(e,n)&&originalPackage!=null&&originalPackage.equals(e.packageName));
+  boolean allowedEditor=e==null||supported(e,n)&&originalPackage!=null&&originalPackage.equals(e.packageName);
+  boolean action=sameNode&&nodeAllowsEntry(n,knownEditor);
+  boolean canSet=!dispatched&&BubbleRules.emptyFieldFallback(sameNode,sameWindow,allowedEditor,action,
+     originalEmpty,sameNode&&empty(n)&&BubbleRules.noNewSelection(selA,selB,n.getTextSelectionStart(),n.getTextSelectionEnd())&&
+     (hook==null||BubbleRules.noNewSelection(selA,selB,hook.a,hook.b)),hook!=null&&hook.compA>=0);
+  if(canSet){Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+   try{sent=n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT.getId(),args);}catch(RuntimeException ignored){}
+  }
+  release(n);
+  if(!sent)VoiceJournal.add(this,task,true,INSERT,originalPackage==null?TARGET_UNAVAILABLE:dispatched||canSet?INPUT_REJECTED:TARGET_CHANGED,
+    originalPackage==null?0:!sameWindow?1:e==null?(origin==null?6:focusAccepted?7:focusRequested?8:2):!supported(e,n)?3:4);
+  String pkg=originalPackage;
+  cancel();schedule();
+  if(!sent){
+   BubbleCapture.stash(value);
+   if(pkg!=null&&!dispatched){
+    retryText=value;retryPackage=pkg;retryTask=task;retryUntil=SystemClock.uptimeMillis()+120000;
+    h.postDelayed(()->{if(retryText==value&&SystemClock.uptimeMillis()>=retryUntil)clearRetry();},120000);
+    toast("未填入。请点回原输入框，再点悬浮球填入");
+   }else toast("未填入，草稿已暂存 2 分钟，可在豆豆语音复制");
+  }
+ }
+ void clearRetry(){retryText=null;retryPackage=null;retryTask=0;retryUntil=0;}
+ void retryCurrent(AccessibilityNodeInfo n,EditorInfo e,int window){
+  if(getSystemService(KeyguardManager.class).isKeyguardLocked()||privateNode(n)){
+   clearRetry();return;
+  }
+  boolean editorMatches=e!=null&&retryPackage.equals(e.packageName)&&supported(e,n);
+  boolean knownNode=textNode(n)&&n.getWindowId()==window&&retryPackage.equals(nodePackage(n));
+  boolean nodeBlocked=n!=null&&textNode(n)&&!knownNode;
+  boolean canCommit=editorMatches&&!nodeBlocked&&hook!=null&&hook.compA<0&&hook.getCurrentInputConnection()!=null;
+  boolean canSet=knownNode&&empty(n)&&(e==null||editorMatches)&&nodeAllowsEntry(n,editorMatches)&&(hook==null||hook.compA<0);
+  if(!BubbleRules.retryAtFocusedEditor(window>=0,editorMatches,canCommit,canSet)){
+   VoiceJournal.add(this,retryTask,true,INSERT,TARGET_UNAVAILABLE,5);toast("请先点聊天输入框，再点悬浮球");return;
+  }
+  String value=retryText;long task=retryTask;clearRetry();boolean dispatched=false;
+  try{
+   if(canCommit){hook.getCurrentInputConnection().commitText(value,1,null);dispatched=true;}
+   else{Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
+    dispatched=n.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT.getId(),args);}
+  }catch(RuntimeException ignored){}
+  if(dispatched){if(BubbleCapture.recovery==value){BubbleCapture.recovery=null;Setup.statusChanged();}}
+  else{VoiceJournal.add(this,task,true,INSERT,INPUT_REJECTED,5);toast("应用未接收，草稿已暂存，可在豆豆语音复制");}
+ }
+ void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
+}
