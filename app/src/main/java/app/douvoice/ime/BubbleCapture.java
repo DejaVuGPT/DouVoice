@@ -24,7 +24,7 @@ public final class BubbleCapture extends Activity {
  volatile boolean closed,recording,stopping;
  boolean started,processing,delivered,failed;
  String pendingDelivery;
- long task; VoiceJournal.Step step=CAPTURE;
+ long task; RunTiming timing; VoiceJournal.Step step=CAPTURE;
  int token; Button stop, cancel; SpeechRecognizer sr;
  SharedPreferences prefs;
  volatile AudioSession pending;
@@ -37,8 +37,9 @@ public final class BubbleCapture extends Activity {
   corrections=TermCorrections.read(prefs.getString(TermCorrections.PREF,"[]"));
   String url=prefs.getString("url",Setup.DS),key=prefs.getString("key",""),model=prefs.getString("model","");
   configured=Net.valid(url)&&!key.trim().isEmpty()&&!model.trim().isEmpty();
+  RunTiming run=timing;
   String style=getIntent().getStringExtra("style");
-  if(enabled&&configured)plan=new PolishPlan(t->Net.polish(url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style));
+  if(enabled&&configured)plan=new PolishPlan(t->Net.polish(url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style,ms->run.retry(false,ms)));
  }
 
 
@@ -70,6 +71,7 @@ public final class BubbleCapture extends Activity {
 
  @Override public void onCreate(Bundle b){
   super.onCreate(b);task=getIntent().getLongExtra("task",0);token=getIntent().getIntExtra("token",-1);
+  timing=new RunTiming(this,task,true,getIntent().getLongExtra("startedAt",RunTiming.now()));
   if(Bubble.instance==null||!Bubble.instance.matches(token)){finish();return;}
   Bubble.instance.captureStarted(token);
   // The small, visible card grants foreground microphone access only while speaking.
@@ -95,7 +97,7 @@ public final class BubbleCapture extends Activity {
   cancel=action("×","取消",0x00223244);
   stop.setTextColor(0xFF103731);stop.setEnabled(false);stop.setAlpha(.55f);
   stop.setOnClickListener(v->endRecording());
-  cancel.setOnClickListener(v->{note(step,CANCELLED,0);closed=true;recording=false;finish();});
+  cancel.setOnClickListener(v->{note(step,CANCELLED,0);timing.finish(CANCELLED);closed=true;recording=false;finish();});
   LinearLayout center=new LinearLayout(this);center.setOrientation(LinearLayout.VERTICAL);
   center.setGravity(Gravity.CENTER_VERTICAL);center.setPadding(dp(7),0,dp(7),0);
   stage=new TextView(this);stage.setTextColor(Color.WHITE);stage.setTextSize(14);stage.setSingleLine(true);
@@ -134,7 +136,7 @@ public final class BubbleCapture extends Activity {
     public void onBeginningOfSpeech(){}
     public void onRmsChanged(float v){level(Math.max(0,Math.min(1,(v+2)/14)));}
     public void onBufferReceived(byte[] b){}
-    public void onEndOfSpeech(){if(!closed&&!failed){stopping=true;recording=false;step=TRANSCRIBE;phase("转写中");}}
+    public void onEndOfSpeech(){if(!closed&&!failed){timing.startAsr();stopping=true;recording=false;step=TRANSCRIBE;phase("转写中");}}
     public void onError(int e){if(!closed)fail(VoiceErrors.offline(e),TRANSCRIBE,ASR_OFFLINE_ERROR,e);}
     public void onPartialResults(Bundle b){}
     public void onEvent(int e,Bundle b){}
@@ -153,7 +155,7 @@ public final class BubbleCapture extends Activity {
  }
  void endRecording(){
   if(closed||stopping||!recording)return;
-  stopping=true;recording=false;step=TRANSCRIBE;phase("转写中");
+  timing.startAsr();stopping=true;recording=false;step=TRANSCRIBE;phase("转写中");
   if(sr!=null)h.postDelayed(()->{if(!processing&&!closed&&!failed)fail("转写超时，未填入",TRANSCRIBE,TIMEOUT,0);},30000);
   if(sr!=null){try{sr.stopListening();}catch(RuntimeException e){fail("停止录音失败",CAPTURE,MIC_FAILED,0);}}
  }
@@ -169,6 +171,7 @@ public final class BubbleCapture extends Activity {
      plan.preview(TermCorrections.apply(stable,corrections));
     }
    });
+   session.retryObserver=ms->timing.retry(true,ms);
    pending=session;
    if(closed){session.close();return;}
    
@@ -188,6 +191,7 @@ public final class BubbleCapture extends Activity {
  }
  void transcribe(AudioSession session,boolean manual){
   if(closed||session==null||session!=pending)return;
+  timing.startAsr();
   if(session.offline()&&!manual)h.post(()->{if(!closed){note(TRANSCRIBE,RECONNECTING,0);phase("重新连接");}});
   try{
    String out=session.result(manual);
@@ -202,7 +206,7 @@ public final class BubbleCapture extends Activity {
  }
  void offerRetry(Exception ex){
   if(closed||isFinishing()||pending==null)return;
-  note(TRANSCRIBE,VoiceJournal.from(ex),VoiceJournal.code(ex));
+  timing.asr(VoiceJournal.from(ex),VoiceJournal.code(ex));
   stage.setText("待重试");line.setVisibility(View.INVISIBLE);
   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
   retryDialog=new android.app.AlertDialog.Builder(this)
@@ -214,13 +218,14 @@ public final class BubbleCapture extends Activity {
     AudioSession session=pending;
     if(session!=null)new Thread(()->transcribe(session,true),"voice-retry").start();
    })
-   .setNegativeButton("放弃录音",(dialog,which)->{note(TRANSCRIBE,CANCELLED,0);closed=true;finish();})
+   .setNegativeButton("放弃录音",(dialog,which)->{note(TRANSCRIBE,CANCELLED,0);timing.finish(CANCELLED);closed=true;finish();})
    .setCancelable(false).show();
   h.postDelayed(expire,120000);
  }
  void handle(String raw){
   if(closed||failed||processing||isFinishing())return;raw=raw==null?"":raw.trim();
   if(raw.isEmpty()){fail("没听到有效文字",TRANSCRIBE,EMPTY_TRANSCRIPT,0);return;}
+  timing.asr(COMPLETED,0);timing.polish=RunTiming.now();
   recording=false;processing=true;stop.setEnabled(false);
   if(sr!=null){sr.destroy();sr=null;}
   final String transcript=TermCorrections.apply(raw,corrections);
@@ -230,7 +235,7 @@ public final class BubbleCapture extends Activity {
   }
   step=POLISH;phase("AI 润色中");
   long startedAt=SystemClock.elapsedRealtime();
-  h.postDelayed(()->finishResult(new PolishResult(fallback,"润色超时 · 本地整理").timed(startedAt)),18000);
+  h.postDelayed(()->finishResult(new PolishResult(fallback,"AI 异常回退 · 润色超时").timed(startedAt)),18000);
   new Thread(()->{
    if(closed)return;
    PolishResult result=PolishResult.finish(transcript,true,true,vocab,plan::finish);
@@ -239,23 +244,25 @@ public final class BubbleCapture extends Activity {
  }
  void finishResult(PolishResult result){if(closed||isFinishing()||delivered)return;
   if(plan!=null)plan.close();
-  result.log(this,task,true);
+  timing.stage(POLISH,result.why,result.code,timing.polish);
   PolishResult.publish(result.status);Setup.statusChanged();
   Toast.makeText(this,result.status,Toast.LENGTH_SHORT).show();
   Bubble bubble=Bubble.instance;
   if(bubble!=null&&bubble.matches(token)){if(enabled)FamiliarTerms.learn(result.text);delivered=true;pendingDelivery=SpeechPunctuation.forInput(result.text,getIntent().getBooleanExtra("search",false));}
+  if(!delivered)timing.finish(TARGET_CHANGED);
   finish();
  }
  void dispatchAfterStop(){
   if(pendingDelivery==null)return;
   String text=pendingDelivery;pendingDelivery=null;
   Bubble bubble=Bubble.instance;
-  if(bubble!=null)bubble.deliver(token,text,task);
+  if(bubble!=null)bubble.deliver(token,text,task,timing);else timing.finish(TARGET_CHANGED);
  }
  void note(VoiceJournal.Step stage,VoiceJournal.Reason why,int code){VoiceJournal.add(this,task,true,stage,why,code);}
  void fail(String s,VoiceJournal.Step stage,VoiceJournal.Reason why,int code){
   if(closed||failed||isFinishing())return;
-  note(stage,why,code);releaseAudio();failed=true;recording=false;this.stage.setText("");line.setVisibility(View.INVISIBLE);getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+  if(stage==TRANSCRIBE)timing.asr(why,code);else note(stage,why,code);
+  timing.finish(why);releaseAudio();failed=true;recording=false;this.stage.setText("");line.setVisibility(View.INVISIBLE);getWindow().clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
   new android.app.AlertDialog.Builder(this).setMessage(s)
     .setPositiveButton("关闭",(dialog,which)->finish())
     .setNegativeButton("设置",(dialog,which)->{
@@ -267,5 +274,5 @@ public final class BubbleCapture extends Activity {
  }
  @Override protected void onStop(){if(!isFinishing()){if(!closed&&!failed&&!delivered)note(step,INTERRUPTED,0);finish();}super.onStop();if(delivered)dispatchAfterStop();}
  @Override protected void onDestroy(){closed=true;if(plan!=null)plan.close();recording=false;releaseAudio();if(retryDialog!=null)retryDialog.dismiss();if(sr!=null){sr.cancel();sr.destroy();sr=null;}
-  h.removeCallbacksAndMessages(null);if(delivered)dispatchAfterStop();if(!delivered&&Bubble.instance!=null)Bubble.instance.aborted(token);super.onDestroy();}
+  h.removeCallbacksAndMessages(null);if(delivered)dispatchAfterStop();if(!delivered){timing.finish(INTERRUPTED);if(Bubble.instance!=null)Bubble.instance.aborted(token);}super.onDestroy();}
 }

@@ -290,6 +290,7 @@ public final class Setup extends Activity {
   final Button provider,models;
   final EditText secret;
   final TextView hint;
+  SpeedControl speed;
   int generation;
   Picker(SharedPreferences p){
    catalog=new ModelCatalog(p.getString("polishProfiles","[]"),p.getString("url",OC),p.getString("model",""),p.getString("key",""));
@@ -314,6 +315,7 @@ public final class Setup extends Activity {
   }
   void render(){
    generation++;
+   if(speed!=null)speed.reset();
    ModelCatalog.Profile a=catalog.active;
    provider.setText("接口    "+ModelCatalog.name(a.url));
    secret.setText(a.key);
@@ -387,19 +389,86 @@ public final class Setup extends Activity {
      }else{
       a.choices.clear();a.choices.addAll(ids);a.select(a.model);hint.setText("已获取 "+ids.size()+" 个模型");
      }
-     if(hasWindowFocus())showChoices();
+     models.post(()->{if(!isFinishing()&&!isDestroyed()&&request==generation&&a==catalog.active&&hasWindowFocus())showChoices();});
     });
    },"model-list").start();
   }
  }
+ final class SpeedControl {
+  final Button start;
+  final TextView status;
+  Thread requestThread;
+  final android.os.Handler clock=new android.os.Handler(android.os.Looper.getMainLooper());
+  Runnable timeout;
+  int revision;
+  SpeedControl(String title,Runnable action){
+   start=button(title,action);
+   status=label("",13,false);
+   status.setVisibility(android.view.View.GONE);
+  }
+  void show(String message){status.setText(message);status.setVisibility(android.view.View.VISIBLE);}
+  void stop(){
+   revision++;
+   if(timeout!=null){clock.removeCallbacks(timeout);timeout=null;}
+   if(requestThread!=null){requestThread.interrupt();requestThread=null;}
+   start.setEnabled(true);
+  }
+  void reset(){
+   stop();
+   status.setText("");
+   status.setVisibility(android.view.View.GONE);
+  }
+  void run(String model,boolean audio,SpeedTask probe){
+   if(requestThread!=null)return;
+   final int request=++revision;
+   final long began=android.os.SystemClock.elapsedRealtime();
+   start.setEnabled(false);show("正在请求 "+model+"…");
+   timeout=()->{
+    if(request!=revision)return;
+    stop();
+    if(!isFinishing()&&!isDestroyed())show(model+"：12 秒内未收到响应");
+   };
+   requestThread=new Thread(()->{
+    String result;
+    try{result=model+"：实际响应 "+probe.run()+" 毫秒";}
+    catch(Exception e){result=model+"：测速失败（"+Math.max(0,android.os.SystemClock.elapsedRealtime()-began)+" 毫秒），"+ModelSpeed.failure(e,audio);}
+    String message=result;
+    runOnUiThread(()->{
+     if(request!=revision)return;
+     stop();
+     if(!isFinishing()&&!isDestroyed())show(message);
+    });
+   },audio?"speed-asr":"speed-polish");
+   clock.postDelayed(timeout,ModelSpeed.LIMIT_MS);
+   requestThread.start();
+  }
+ }
+ interface SpeedTask {long run() throws Exception;}
+ void clearSpeedOnEdit(EditText input,SpeedControl speed){
+  input.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int a,int n,int c){}
+   public void onTextChanged(CharSequence s,int a,int before,int count){speed.reset();}
+   public void afterTextChanged(android.text.Editable s){}
+  });
+ }
  void apiPanel(SharedPreferences p){
   card();
   Switch clean=toggle("AI 润色",p.getBoolean("clean",false));
+  label("打开开关可测试润色模型，测试不会保存设置。",12,false);
   LinearLayout polishGroup=vertical();box.addView(polishGroup);box=polishGroup;
   Picker picker=new Picker(p);
+  label("测速只发送内置测试文字，不发送草稿或词表，服务商可能计费。",12,false);
+  SpeedControl polishSpeed=new SpeedControl("测试润色模型速度",()->{});
+  picker.speed=polishSpeed;
+  clearSpeedOnEdit(picker.secret,polishSpeed);
+  polishSpeed.start.setOnClickListener(v->{
+   String url=picker.catalog.active.url,model=picker.catalog.active.model,key=val(picker.secret);
+   if(!ModelSpeed.validPolish(url,key,model)){polishSpeed.show("请输入有效的润色 Key，并选择模型。");return;}
+   polishSpeed.run(model,false,()->ModelSpeed.polish(url,key,model));
+  });
   label("完整句子可提前润色，取消无法撤回已发送的文字。",12,false);
   polishGroup.setVisibility(clean.isChecked()?0:8);
-  clean.setOnCheckedChangeListener((v,on)->polishGroup.setVisibility(on?0:8));
+  clean.setOnCheckedChangeListener((v,on)->{polishSpeed.reset();polishGroup.setVisibility(on?0:8);});
   card();
   Button asrButton=button("语音转写    "+(p.getBoolean("cloud",false)?(Echo.URL.equals(p.getString("asr",WH))?"千问实时":"音频 API"):"离线"),()->{});
   LinearLayout details=vertical();box.addView(details);details.setVisibility(8);
@@ -423,8 +492,22 @@ public final class Setup extends Activity {
   };
   button("千问实时",()->change.accept(Echo.URL));
   button("OpenAI 录完转写",()->change.accept(WH));
+  label("测速使用内置合成语音，不调用麦克风或发送词表。服务商可能计费，结果不会保存设置。",12,false);
+  SpeedControl asrSpeed=new SpeedControl("测试转写模型速度",()->{});
+  for(EditText input:new EditText[]{asr,am,ak})clearSpeedOnEdit(input,asrSpeed);
+  asrSpeed.start.setOnClickListener(v->{
+   String url=val(asr),model=val(am),key=val(ak);
+   if(changedHost(p.getString("asr",WH),url,p.getString("ak",""),key)){
+    asrSpeed.show("转写域名已变化，请填写对应的 Key。");return;
+   }
+   if(!ModelSpeed.validAsr(url,key,model)){asrSpeed.show("请检查转写地址、模型和 Key。");return;}
+   asrSpeed.run(model,true,()->{
+    byte[] pcm=ModelSpeed.readSample(getResources().openRawResource(R.raw.model_speed_sample));
+    return ModelSpeed.asr(url,key,model,pcm);
+   });
+  });
   asrGroup.setVisibility(cloud.isChecked()?0:8);
-  cloud.setOnCheckedChangeListener((v,on)->asrGroup.setVisibility(on?0:8));
+  cloud.setOnCheckedChangeListener((v,on)->{asrSpeed.reset();asrGroup.setVisibility(on?0:8);});
   card();
   Button terms=button("个人词表",()->{});
   LinearLayout words=vertical();box.addView(words);words.setVisibility(8);box=words;

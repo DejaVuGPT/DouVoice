@@ -59,7 +59,7 @@ final class PolishPlan implements AutoCloseable {
   synchronized(this){finished=true;first=early;head=prefix;}
   if(closed)throw new CancellationException();
   if(first!=null&&text.equals(head)){
-   try{return await(first);}catch(Exception e){if(closed||!AudioSession.transientFailure(e))throw e;}
+   return await(first); // Transport already makes at most one automatic retry.
   }
   int cut=split(text);
   if(first!=null&&text.startsWith(head)&&text.length()-head.length()>=12&&!REVISE.matcher(text).find()
@@ -75,7 +75,7 @@ final class PolishPlan implements AutoCloseable {
    if(!a.matches("(?s).+[。！？.!?]$"))a+=left.charAt(left.length()-1);
    String merged=a+b;
    if(DraftGuard.preserves(text,merged))return merged;
-  }catch(Exception ex){if(closed||ex instanceof Net.HttpError)throw ex;}
+  }catch(Net.ChangedNumber ex){if(closed)throw ex;} // A semantic split fallback is not a network retry.
   return edit(text);
  }
  public synchronized void close(){closed=true;if(early!=null)early.cancel(true);pool.shutdownNow();}

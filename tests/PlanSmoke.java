@@ -16,6 +16,12 @@ class PlanSmoke{
   try(PolishPlan p=new PolishPlan(t->{both.countDown();ok(both.await(2,TimeUnit.SECONDS));return t;})){
    p.preview(a);ok(p.finish(a+b).equals(a+b));
   }
+  AtomicInteger transportCalls=new AtomicInteger();
+  try(PolishPlan p=new PolishPlan(t->{transportCalls.incrementAndGet();throw new java.net.SocketTimeoutException();})){
+   p.preview(a);
+   try{p.finish(a);throw new AssertionError("Expected transport error");}
+   catch(java.net.SocketTimeoutException expected){ok(transportCalls.get()==1);}
+  }
   ok(PolishPlan.split((a+b).repeat(5))<0);
   String longer=a.repeat(4)+b.repeat(6);
   ok(PolishPlan.split(longer)>0&&PolishPlan.split(longer+"不是这样的")<0);

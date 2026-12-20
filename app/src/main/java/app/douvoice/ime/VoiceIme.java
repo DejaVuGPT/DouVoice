@@ -30,6 +30,7 @@ public final class VoiceIme extends InputMethodService {
  volatile boolean disposed;
  SpeechRecognizer sr;
  InputConnection target;
+ Future<?> polishRequest;
  @Override public View onCreateInputView(){
   LinearLayout box=new LinearLayout(this); box.setOrientation(1);box.setPadding(dp(12),dp(9),dp(12),dp(10));box.setBackgroundColor(Color.rgb(21,36,42));
   status=new TextView(this);status.setTextColor(Color.WHITE);status.setTextSize(14);status.setPadding(dp(5),dp(4),dp(5),dp(9));status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);box.addView(status);
@@ -57,25 +58,26 @@ public final class VoiceIme extends InputMethodService {
  @Override public void onWindowHidden(){interrupt("已隐藏键盘",INTERRUPTED);super.onWindowHidden();}
  @Override public void onUpdateSelection(int a,int b,int c,int d,int e,int f){super.onUpdateSelection(a,b,c,d,e,f);if(state!=IDLE&&(a!=c||b!=d)&&a>=0&&b>=0)interrupt("光标已移动，未填入",TARGET_CHANGED);}
  @Override public void onDestroy(){disposed=true;interrupt("已停止",INTERRUPTED);worker.shutdownNow();super.onDestroy();}
- long task;
+ long task;RunTiming timing;
  void note(VoiceJournal.Step s,VoiceJournal.Reason r,int code){VoiceJournal.add(this,task,false,s,r,code);}
- void interrupt(String message,VoiceJournal.Reason r){if(state!=IDLE)note(state==PROCESS?POLISH:state==WAIT?TRANSCRIBE:CAPTURE,r,0);invalidate(message);}
+ void interrupt(String message,VoiceJournal.Reason r){if(state!=IDLE){if(state==WAIT)timing.asr(r,0);else timing.stage(state==PROCESS?POLISH:CAPTURE,r,0,state==PROCESS?timing.polish:-1);timing.finish(r);}invalidate(message);}
  void invalidate(String message){
   ++seq;capture=false;state=IDLE;target=null;
+  if(polishRequest!=null){polishRequest.cancel(true);polishRequest=null;}
   if(sr!=null){SpeechRecognizer r=sr;sr=null;r.cancel();r.destroy();}
   if(!disposed)render(message);
  }
  boolean active(int job){return !disposed&&job==seq&&state!=IDLE;}
- void fail(int job,String message,VoiceJournal.Step phase,VoiceJournal.Reason reason,int code){if(active(job)){note(phase,reason,code);invalidate(message);}}
+ void fail(int job,String message,VoiceJournal.Step phase,VoiceJournal.Reason reason,int code){if(active(job)){if(phase==TRANSCRIBE)timing.asr(reason,code);else note(phase,reason,code);timing.finish(reason);invalidate(message);}}
  void start(){
   if(!allowed())return;
-  task=VoiceJournal.task();
-  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){note(CAPTURE,MIC_PERMISSION,0);render("请打开设置，先允许麦克风");return;}
+  task=VoiceJournal.task();timing=new RunTiming(this,task,false,RunTiming.now());
+  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){note(CAPTURE,MIC_PERMISSION,0);timing.finish(MIC_PERMISSION);render("请打开设置，先允许麦克风");return;}
   android.content.SharedPreferences p=Setup.prefs(this);boolean cloud=p.getBoolean("cloud",false);
   String endpoint=p.getString("asr",Setup.WH),model=p.getString("am","whisper-1"),key=p.getString("ak","");
-  if(cloud&&(!Echo.valid(endpoint,model,key))){note(TRANSCRIBE,ASR_SETTINGS,0);render("请先设置语音转写 API 地址和模型");return;}
+  if(cloud&&(!Echo.valid(endpoint,model,key))){note(TRANSCRIBE,ASR_SETTINGS,0);timing.finish(ASR_SETTINGS);render("请先设置语音转写 API 地址和模型");return;}
   target=getCurrentInputConnection();int job=++seq;state=RECORD; render(cloud?"录音中 · API 转写":"录音中 · 离线识别");
-  if(cloud){capture=true;new Thread(()->record(job),"dou-audio").start();return;}
+  if(cloud){capture=true;RunTiming run=timing;new Thread(()->record(job,run),"dou-audio").start();return;}
   if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){fail(job,"系统没有离线识别服务，可配置语音转写 API",TRANSCRIBE,NO_OFFLINE_SERVICE,0);return;}
   try{
    sr=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
@@ -84,7 +86,7 @@ public final class VoiceIme extends InputMethodService {
     public void onBeginningOfSpeech(){}
     public void onRmsChanged(float v){}
     public void onBufferReceived(byte[] b){}
-    public void onEndOfSpeech(){if(active(job)&&state==RECORD){state=WAIT;render("正在转写…");}}
+    public void onEndOfSpeech(){if(active(job)&&state==RECORD){timing.startAsr();state=WAIT;render("正在转写…");}}
     public void onError(int error){fail(job,VoiceErrors.offline(error),TRANSCRIBE,ASR_OFFLINE_ERROR,error);}
     public void onPartialResults(Bundle b){}
     public void onEvent(int event,Bundle b){}
@@ -98,8 +100,8 @@ public final class VoiceIme extends InputMethodService {
    sr.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"zh-CN").putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true));
   }catch(Exception ex){fail(job,"离线识别无法启动，可配置语音转写 API",TRANSCRIBE,NO_OFFLINE_SERVICE,0);}
  }
- void stop(){if(state!=RECORD)return;state=WAIT;capture=false;render("正在转写…");if(sr!=null){try{sr.stopListening();}catch(Exception ex){fail(seq,"停止失败，未填入",CAPTURE,MIC_FAILED,0);}}}
- void record(int job){
+ void stop(){if(state!=RECORD)return;timing.startAsr();state=WAIT;capture=false;render("正在转写…");if(sr!=null){try{sr.stopListening();}catch(Exception ex){fail(seq,"停止失败，未填入",CAPTURE,MIC_FAILED,0);}}}
+ void record(int job,RunTiming run){
   AudioRecord rec=null;
   try{
    int min=AudioRecord.getMinBufferSize(16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);
@@ -118,6 +120,7 @@ public final class VoiceIme extends InputMethodService {
     rec.stop();rec.release();rec=null;if(job!=seq)return;
     main.post(()->{if(active(job))stop();});
     if(session.size<3200){main.post(()->fail(job,"录音太短，请重试",CAPTURE,TOO_SHORT,0));return;}
+    run.startAsr();session.retryObserver=ms->run.retry(true,ms);
     String out=session.result();
     main.post(()->handle(job,out));
    }catch(Exception ex){main.post(()->fail(job,VoiceErrors.api(ex),TRANSCRIBE,VoiceJournal.from(ex),VoiceJournal.code(ex)));}
@@ -127,6 +130,7 @@ public final class VoiceIme extends InputMethodService {
  void handle(int job,String raw){
   if(!active(job)||state==PROCESS)return;
   raw=raw==null?"":raw.trim();if(raw.isEmpty()){fail(job,"没听到有效文字，请重试",TRANSCRIBE,EMPTY_TRANSCRIPT,0);return;}
+  timing.asr(COMPLETED,0);timing.polish=RunTiming.now();
   android.content.SharedPreferences p=Setup.prefs(this);
   final String transcript=TermCorrections.apply(raw,TermCorrections.read(p.getString(TermCorrections.PREF,"[]")));
   boolean enabled=p.getBoolean("clean",false);
@@ -138,15 +142,16 @@ public final class VoiceIme extends InputMethodService {
   }
   state=PROCESS;render("AI 润色中…");
   long startedAt=android.os.SystemClock.elapsedRealtime();
-  main.postDelayed(()->finishPolish(job,new PolishResult(fallback,"润色超时 · 本地整理").timed(startedAt)),18000);
-  worker.execute(()->{if(job!=seq)return;
-   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab));
+  main.postDelayed(()->finishPolish(job,new PolishResult(fallback,"AI 异常回退 · 润色超时").timed(startedAt)),18000);
+  RunTiming run=timing;
+  polishRequest=worker.submit(()->{if(job!=seq)return;
+   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab,"",ms->run.retry(false,ms)));
    main.post(()->finishPolish(job,result.timed(startedAt)));
   });
  }
  void finishPolish(int job,PolishResult result){
   if(!active(job))return;
-  result.log(this,task,false);
+  timing.stage(POLISH,result.why,result.code,timing.polish);
   PolishResult.publish(result.status);Setup.statusChanged();
   EditorInfo e=getCurrentInputEditorInfo();
   boolean search=e!=null&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH;
@@ -154,12 +159,15 @@ public final class VoiceIme extends InputMethodService {
  }
  void commit(int job,String value,String label){
   if(!active(job))return;
+  timing.insert=RunTiming.now();
   InputConnection current=getCurrentInputConnection();boolean same=allowed()&&current==target;
   // Invalidate the session before updating the editor. Never send Enter or editor actions.
   invalidate("");
-  if(!same){note(INSERT,TARGET_CHANGED,0);BubbleCapture.stash(value);render("输入框已切换，可在豆豆语音复制草稿");return;}
+  if(!same){timing.stage(INSERT,TARGET_CHANGED,0,timing.insert);timing.finish(TARGET_CHANGED);BubbleCapture.stash(value);render("输入框已切换，可在豆豆语音复制草稿");return;}
   boolean ok=false;try{ok=current.commitText(value,1);}catch(RuntimeException ignored){}
-  if(!ok){note(INSERT,INPUT_REJECTED,0);BubbleCapture.stash(value);}
+  VoiceJournal.Reason outcome=ok?WRITE_REQUESTED:INPUT_REJECTED;
+  timing.stage(INSERT,outcome,0,timing.insert);timing.finish(outcome);
+  if(!ok)BubbleCapture.stash(value);
   render(ok?label:"应用未接收文字，可在豆豆语音复制草稿");
  }
 }

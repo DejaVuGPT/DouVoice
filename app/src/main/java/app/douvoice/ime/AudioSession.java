@@ -20,6 +20,7 @@ final class AudioSession implements AutoCloseable {
  volatile Echo echo;
  volatile boolean closed;
  volatile Exception interrupted;
+ volatile Net.RetryObserver retryObserver;
 
  AudioSession(SharedPreferences p){this(p,null);}
  AudioSession(SharedPreferences p,Consumer<String> preview){
@@ -52,22 +53,27 @@ final class AudioSession implements AutoCloseable {
  }
  boolean offline(){Echo e=echo;return interrupted!=null||(e!=null&&e.failure!=null);}
  static boolean transientFailure(Exception ex){
-  if(ex instanceof Net.HttpError){int n=((Net.HttpError)ex).code;return n==408||n>=500;}
-  return ex instanceof IOException&&!(ex instanceof javax.net.ssl.SSLException)&&!(ex instanceof Echo.Rejected);
+  if(ex instanceof Net.HttpError)return Net.retryable((Net.HttpError)ex);
+  return ex instanceof IOException&&!(ex instanceof InterruptedIOException&&!(ex instanceof java.net.SocketTimeoutException))&&!(ex instanceof javax.net.ssl.SSLException)&&!(ex instanceof Echo.Rejected)&&!(ex instanceof java.net.ProtocolException);
  }
  void drop(){Echo e=echo;echo=null;if(e!=null)e.close();}
  private String complete(boolean manual)throws Exception{
   if(closed)throw new InterruptedIOException();
-  if(!Echo.URL.equals(url))return Net.transcribe(url,key,model,Arrays.copyOf(pcm,size));
+  if(!Echo.URL.equals(url))return Net.transcribe(url,key,model,Arrays.copyOf(pcm,size),retryObserver);
+  long retryAt=0;
   for(int i=0;;i++){
    try{
     if(interrupted!=null)throw interrupted;
     Echo s=echo==null?open():echo;
     return s.finish(pcm,size);
    }catch(Exception ex){
-    if(closed||manual||i>=1||!transientFailure(ex))throw ex;
-    Thread.sleep(350);
-   }finally{drop();interrupted=null;}
+    if(closed||manual||i>=1||Thread.currentThread().isInterrupted()||!transientFailure(ex))throw ex;
+    retryAt=Net.monotonicMs();
+    Net.retryPause();
+   }finally{drop();interrupted=null;
+    Net.RetryObserver observer=retryObserver;
+    if(i==1&&observer!=null)observer.onRetry(Math.max(0,Net.monotonicMs()-retryAt));
+   }
   }
  }
  String result()throws Exception{return result(false);}

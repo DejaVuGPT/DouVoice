@@ -9,8 +9,6 @@ import org.json.*;
 final class Echo extends WebSocketListener implements Closeable {
  static final String URL="wss://dashscope.aliyuncs.com/api-ws/v1/realtime";
  static final String MODEL="qwen3-asr-flash-realtime";
- static final OkHttpClient CLIENT=new OkHttpClient.Builder().followRedirects(false)
-   .followSslRedirects(false).retryOnConnectionFailure(false).build();
  final CountDownLatch ready=new CountDownLatch(1), done=new CountDownLatch(1);
  final StringBuilder text=new StringBuilder();
  final Set<String> seen=new HashSet<>();
@@ -21,7 +19,7 @@ final class Echo extends WebSocketListener implements Closeable {
  volatile IOException failure;
  final WebSocket socket;
  Echo(String key,String model,String words){
-  this(key,model,words,CLIENT);
+  this(key,model,words,Net.CLIENT);
  }
  Echo(String key,String model,String words,WebSocket.Factory factory){
   vocab=words;
@@ -44,7 +42,11 @@ final class Echo extends WebSocketListener implements Closeable {
  }
  void fail(IOException e){failure=e;ready.countDown();done.countDown();}
  @Override public void onFailure(WebSocket w,Throwable e,Response r){
-  fail(r!=null?new Net.HttpError(r.code()):e instanceof IOException?(IOException)e:new IOException());
+  if(r==null){fail(e instanceof IOException?(IOException)e:new IOException());return;}
+  try{
+   String delay=r.header("Retry-After");
+   fail(new Net.HttpError(r.code(),delay!=null&&!delay.trim().matches("0+")));
+  }finally{if(r.body()!=null)r.close();}
  }
  @Override public void onClosing(WebSocket w,int code,String reason){
   if(done.getCount()>0)fail(new IOException());w.close(1000,null);

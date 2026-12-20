@@ -1,8 +1,7 @@
 package app.douvoice.ime;
 
-import java.io.*;
-import java.net.*;
-import java.nio.charset.StandardCharsets;
+import java.io.IOException;
+import java.net.URI;
 import java.util.*;
 import org.json.*;
 
@@ -37,12 +36,23 @@ final class ModelCatalog {
   if(!Net.valid(endpoint)||URI.create(endpoint).getRawQuery()!=null||!endpoint.endsWith("/chat/completions"))return "";
   return endpoint.substring(0,endpoint.length()-"chat/completions".length())+"models";
  }
- static List<String> parse(JSONObject obj)throws JSONException{
+ static List<String> parse(JSONObject obj)throws JSONException{return parse(obj,false);}
+ static boolean acceptsText(JSONArray types){
+  if(types==null||types.length()==0)return true;
+  for(int i=0;i<types.length();i++)if("text".equals(types.optString(i))||"text/plain".equals(types.optString(i)))return true;
+  return false;
+ }
+ static boolean goText(JSONObject row,JSONObject api){
+  JSONObject m=row.optJSONObject("modalities");
+  if(m!=null&&(!acceptsText(m.optJSONArray("input"))||!acceptsText(m.optJSONArray("output"))))return false;
+  return api==null||api.length()==0||api.has("chat-completions")||api.has("messages")||api.has("responses")||api.has("generate-content")||api.has("interactions");
+ }
+ static List<String> parse(JSONObject obj,boolean go)throws JSONException{
   JSONArray data=obj.getJSONArray("data");Set<String> names=new LinkedHashSet<>();
   for(int i=0;i<data.length()&&names.size()<500;i++){
    JSONObject row=data.optJSONObject(i);if(row==null)continue;
    JSONObject api=row.optJSONObject("api");
-   if(api!=null&&api.length()>0&&!api.has("chat-completions"))continue;
+   if(go?!goText(row,api):api!=null&&api.length()>0&&!api.has("chat-completions"))continue;
    String id=row.optString("id","").trim();
    if(id.length()>0&&id.length()<=160&&!id.matches("(?s).*\\p{Cntrl}.*"))names.add(id);
   }
@@ -50,31 +60,8 @@ final class ModelCatalog {
  }
  static List<String> fetch(String endpoint,String key)throws Exception{
   String url=modelsUrl(endpoint);if(url.isEmpty())throw new IOException();
-  HttpURLConnection c=(HttpURLConnection)new URL(url).openConnection();
-  try{
-   c.setInstanceFollowRedirects(false);c.setConnectTimeout(5000);c.setReadTimeout(7000);
-   c.setUseCaches(false);c.setRequestProperty("Accept","application/json");
-   if(!key.isEmpty()&&!GO.equals(endpoint))c.setRequestProperty("Authorization","Bearer "+key);
-   int code=c.getResponseCode();if(code/100!=2)throw new Net.HttpError(code);
-   try(InputStream in=c.getInputStream();ByteArrayOutputStream buf=new ByteArrayOutputStream()){
-    byte[] b=new byte[8192];int n;
-    while((n=in.read(b))!=-1){
-     if(buf.size()+n>2097152)throw new IOException();
-     buf.write(b,0,n);
-    }
-    JSONObject json=new JSONObject(new String(buf.toByteArray(),StandardCharsets.UTF_8));
-    List<String> ids=parse(json);
-    // Go also accepts this model on its chat route despite listing Messages as preferred.
-    if(GO.equals(endpoint)&&!ids.contains(Net.GO_QWEN)){
-     JSONArray rows=json.getJSONArray("data");
-     for(int i=0;i<rows.length();i++){
-      JSONObject row=rows.optJSONObject(i);
-      if(row!=null&&Net.GO_QWEN.equals(row.optString("id"))){ids.add(0,Net.GO_QWEN);break;}
-     }
-    }
-    return ids;
-   }
-  }finally{c.disconnect();}
+  JSONObject json=Net.getJson(url,GO.equals(endpoint)?"":key);
+  return parse(json,GO.equals(endpoint));
  }
  static final class Profile {
   final String url;

@@ -192,27 +192,28 @@ public final class Bubble extends AccessibilityService {
   originalWindow=window;originalField=target?e.fieldId:-1;
   originalSession=target?hook.session:-1;selA=target?hook.a:-1;selB=target?hook.b:-1;
   focusRequested=false;focusAccepted=false;
-  long task=VoiceJournal.task();int token=++seq;busy=true;captureReady=false;
-  h.postDelayed(()->{if(matches(token)&&!captureReady){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);cancel();schedule();toast("录音卡片未打开，请再点一下");}},2200);
+  long task=VoiceJournal.task(),startedAt=RunTiming.now();int token=++seq;busy=true;captureReady=false;
+  h.postDelayed(()->{if(matches(token)&&!captureReady){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);new RunTiming(this,task,true,startedAt).finish(CARD_NOT_OPEN);cancel();schedule();toast("录音卡片未打开，请再点一下");}},2200);
   int y=params==null?dp(150):params.y,x=params==null?dp(10):params.x;hide();
-  try{startActivity(new Intent(this,BubbleCapture.class).putExtra("task",task).putExtra("token",token).putExtra("y",y)
+  try{startActivity(new Intent(this,BubbleCapture.class).putExtra("task",task).putExtra("startedAt",startedAt).putExtra("token",token).putExtra("y",y)
     .putExtra("x",x).putExtra("style",PolishPlan.style(originalPackage,target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH)).putExtra("search",target&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK));}
-  catch(RuntimeException ex){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);cancel();schedule();toast("系统不允许打开录音卡片");}
+  catch(RuntimeException ex){VoiceJournal.add(this,task,true,CAPTURE,CARD_NOT_OPEN,0);new RunTiming(this,task,true,startedAt).finish(CARD_NOT_OPEN);cancel();schedule();toast("系统不允许打开录音卡片");}
  }
  void captureStarted(int token){if(matches(token))captureReady=true;}
  boolean matches(int token){return busy&&seq==token&&Setup.prefs(this).getBoolean("bubble",true);}
  void cancel(){++seq;busy=false;release(origin);origin=null;originalPackage=null;}
  void aborted(int token){if(matches(token)){cancel();schedule();}}
- void deliver(int token,String value,long task){if(matches(token))h.postDelayed(()->insert(token,value,0,task),40);else VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);}
- void insert(int token,String value,int attempt,long task){
-  if(!matches(token)){VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);return;}
-  if(getSystemService(KeyguardManager.class).isKeyguardLocked()){VoiceJournal.add(this,task,true,INSERT,TARGET_CHANGED,0);cancel();schedule();return;}
+ void deliver(int token,String value,long task,RunTiming timing){timing.insert=RunTiming.now();if(matches(token))h.postDelayed(()->insert(token,value,0,task,timing),40);else finishInsert(timing,TARGET_CHANGED,0);}
+ void finishInsert(RunTiming timing,VoiceJournal.Reason reason,int code){timing.stage(INSERT,reason,code,timing.insert);timing.finish(reason);}
+ void insert(int token,String value,int attempt,long task,RunTiming timing){
+  if(!matches(token)){finishInsert(timing,TARGET_CHANGED,0);return;}
+  if(getSystemService(KeyguardManager.class).isKeyguardLocked()){finishInsert(timing,TARGET_CHANGED,0);cancel();schedule();return;}
   EditorInfo e=editor();
   int foreground=activeWindow();
   boolean sameWindow=foreground>=0&&foreground==originalWindow;
   boolean card=!sameWindow&&ownWindow(foreground);
   if(originalPackage!=null&&BubbleRules.waitForWindow(originalWindow,foreground,card,attempt)){
-   h.postDelayed(()->insert(token,value,attempt+1,task),100);
+   h.postDelayed(()->insert(token,value,attempt+1,task,timing),100);
    return;
   }
   AccessibilityNodeInfo n=sameWindow?focusedIn(foreground):null;
@@ -237,7 +238,7 @@ public final class Bubble extends AccessibilityService {
      focusAccepted=origin.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_FOCUS.getId());
      if(focusAccepted){
       release(n);
-      h.postDelayed(()->insert(token,value,attempt+1,task),150);
+      h.postDelayed(()->insert(token,value,attempt+1,task,timing),150);
       return;
      }
     }
@@ -273,14 +274,14 @@ public final class Bubble extends AccessibilityService {
    try{hook.getCurrentInputConnection().commitText(value,1,null);sent=true;}catch(RuntimeException ignored){}
   }
   if(!sent&&!dispatched&&originalPackage!=null&&attempt<15){
-   release(n);h.postDelayed(()->insert(token,value,attempt+1,task),100);return;
+   release(n);h.postDelayed(()->insert(token,value,attempt+1,task,timing),100);return;
   }
   if(sent){
-   if(originalEmpty&&sameNode&&n!=null)verifyInsert(AccessibilityNodeInfo.obtain(n),value,task,originalPackage,originalWindow,dispatched);
-   else VoiceJournal.add(this,task,true,INSERT,WRITE_REQUESTED,0);
+   if(originalEmpty&&sameNode&&n!=null)verifyInsert(AccessibilityNodeInfo.obtain(n),value,originalPackage,originalWindow,dispatched,timing);
+   else finishInsert(timing,WRITE_REQUESTED,0);
   }
   release(n);
-  if(!sent)VoiceJournal.add(this,task,true,INSERT,originalPackage==null?TARGET_UNAVAILABLE:!sameWindow&&(foreground<0||card)?WINDOW_PENDING:dispatched||canSet?INPUT_REJECTED:TARGET_CHANGED,
+  if(!sent)finishInsert(timing,originalPackage==null?TARGET_UNAVAILABLE:!sameWindow&&(foreground<0||card)?WINDOW_PENDING:dispatched||canSet?INPUT_REJECTED:TARGET_CHANGED,
     originalPackage==null?0:!sameWindow?(foreground<0?11:card?12:1):e==null?(origin==null?6:focusAccepted?7:focusRequested?8:2):!supported(e,n)?3:4);
   String pkg=originalPackage;
   cancel();schedule();
@@ -293,7 +294,7 @@ public final class Bubble extends AccessibilityService {
    }else toast("未填入，草稿已暂存 2 分钟，可在豆豆语音复制");
   }
  }
- void verifyInsert(AccessibilityNodeInfo field,String value,long task,String pkg,int window,boolean viaIme){
+ void verifyInsert(AccessibilityNodeInfo field,String value,String pkg,int window,boolean viaIme,RunTiming timing){
   final int generation=seq+1; // cancel() releases this capture immediately after scheduling.
   h.postDelayed(()->{
    boolean confirmed=false,blank=false;
@@ -305,7 +306,7 @@ public final class Bubble extends AccessibilityService {
      blank=textNode(field)&&empty(field);
     }
    }catch(RuntimeException ignored){}finally{release(field);}
-   VoiceJournal.add(this,task,true,INSERT,confirmed?WRITE_CONFIRMED:blank?WRITE_EMPTY:WRITE_REQUESTED,viaIme?10:9);
+   finishInsert(timing,confirmed?WRITE_CONFIRMED:blank?WRITE_EMPTY:WRITE_REQUESTED,viaIme?10:9);
    if(blank&&!busy&&instance==this&&seq==generation){
     BubbleCapture.stash(value);
     toast("输入框仍为空，草稿已暂存，可在豆豆语音复制");

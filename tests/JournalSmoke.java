@@ -10,6 +10,16 @@ public final class JournalSmoke {
   check(VoiceJournal.code(1000)==0&&VoiceJournal.code(12)==12);
   check(PolishResult.finish("内容。",false,false,"",t->t).why==VoiceJournal.Reason.POLISH_OFF);
   check(PolishResult.finish("内容。",true,true,"",t->{throw new Net.HttpError(401);}).code==401);
+  String timed=VoiceJournal.report("0\t31\t悬浮球\tRETRY\tRETRY_ASR\t0\t125\n"
+    +"0\t31\t悬浮球\tTRANSCRIBE\tCOMPLETED\t0\t226\n"
+    +"0\t31\t悬浮球\tPOLISH\tTIMEOUT\t0\t315\n"
+    +"0\t31\t悬浮球\tINSERT\tWRITE_CONFIRMED\t10\t452\n"
+    +"0\t31\t悬浮球\tTOTAL\tWRITE_CONFIRMED\t0\t3002","0.1.28");
+  check(timed.contains("转写重试（本次尝试） | – | 125 ms"));
+  check(timed.contains("转写 | 完成 | – | 226 ms"));
+  check(timed.contains("AI 异常回退 · 超时 | – | 315 ms"));
+  check(timed.contains("填字 | 已确认填入 | 10 | 452 ms"));
+  check(timed.contains("全流程 | 已确认填入 | – | 3002 ms"));
   System.out.println("PASS journal cap, stable codes, privacy, skip and fallback routing");
  }
 }

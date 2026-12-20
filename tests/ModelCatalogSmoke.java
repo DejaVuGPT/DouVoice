@@ -23,6 +23,16 @@ class ModelCatalogSmoke {
   check(c.use(go).key.equals("go-test")&&c.active.model.equals(Net.GO_DEEPSEEK));
   JSONObject j=new JSONObject("{'data':[{'id':'a'},{'id':'a'},{'id':'b','api':{'chat-completions':{}}},{'id':'msg','api':{'messages':{}}},{}]}");
   check(ModelCatalog.parse(j).equals(Arrays.asList("a","b")));
+  JSONArray goRows=new JSONArray()
+   .put(new JSONObject().put("id","qwen-native").put("api",new JSONObject().put("messages",new JSONObject())))
+   .put(new JSONObject().put("id","gpt-native").put("api",new JSONObject().put("responses",new JSONObject())))
+   .put(new JSONObject().put("id","gemini-text").put("api",new JSONObject().put("generate-content",new JSONObject())))
+   .put(new JSONObject().put("id","embedding").put("api",new JSONObject().put("embeddings",new JSONObject())))
+   .put(new JSONObject().put("id","image-only").put("api",new JSONObject().put("generate-content",new JSONObject()))
+    .put("modalities",new JSONObject().put("input",new JSONArray().put("text")).put("output",new JSONArray().put("image/png"))));
+  JSONObject goList=new JSONObject().put("data",goRows);
+  check(ModelCatalog.parse(goList,true).equals(java.util.Arrays.asList("qwen-native","gpt-native","gemini-text")));
+  check(ModelCatalog.parse(goList,false).isEmpty());
   System.out.println("PASS migration, provider switch, key isolation, saved model, custom URLs and model filtering");
  }
 }

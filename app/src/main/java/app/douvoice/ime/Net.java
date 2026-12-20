@@ -5,37 +5,102 @@ import java.net.*;
 import java.nio.*;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
+import javax.net.ssl.SSLException;
+import okhttp3.*;
 final class Net {
  static boolean valid(String s){try{ URI u=new URI(s);return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&u.getFragment()==null;}catch(Exception e){return false;}}
- static HttpURLConnection connect(String endpoint,String key,String type)throws Exception{
-  if(!valid(endpoint))throw new IOException("HTTPS required"); HttpURLConnection c=(HttpURLConnection)new URL(endpoint).openConnection();
-  if("opencode.ai".equalsIgnoreCase(new URI(endpoint).getHost())&&new URI(endpoint).getPath().startsWith("/inference/go/"))c.setRequestProperty("x-opencode-session","ses_"+UUID.randomUUID().toString().replace("-",""));
-  c.setRequestMethod("POST");c.setInstanceFollowRedirects(false);c.setConnectTimeout(9000);c.setReadTimeout(18000);
-  c.setDoOutput(true);c.setRequestProperty("Content-Type",type);c.setRequestProperty("Accept","application/json");
-  if(!key.trim().isEmpty())c.setRequestProperty("Authorization","Bearer "+key);return c;
+ /** One process-wide client for HTTPS and realtime upgrades. Turn off library retries so the budget is explicit. */
+ static final OkHttpClient CLIENT=new OkHttpClient.Builder()
+   .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+   .connectTimeout(9,TimeUnit.SECONDS).readTimeout(18,TimeUnit.SECONDS).writeTimeout(9,TimeUnit.SECONDS)
+   // OkHttp 3.14 can automatically replay a 503 with Retry-After: 0 despite disabled connection retries.
+   .addNetworkInterceptor(chain->{
+    Response r=chain.proceed(chain.request());
+    String delay=r.header("Retry-After");
+    return r.code()==503&&delay!=null&&delay.trim().matches("0+")?r.newBuilder().removeHeader("Retry-After").build():r;
+   }).build();
+ @FunctionalInterface interface RetryObserver { void onRetry(long elapsedMs); }
+ static long monotonicMs(){return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());}
+ static void retryPause()throws IOException{
+  if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+  try{Thread.sleep(120);}catch(InterruptedException e){
+   Thread.currentThread().interrupt();throw new InterruptedIOException();
+  }
  }
- static class HttpError extends IOException {
-  private static final long serialVersionUID=1L; final int code;
-  HttpError(int code){super("Provider HTTP "+code);this.code=code;}
+ static final class HttpError extends IOException {
+  private static final long serialVersionUID=1L; final int code; final boolean deferred;
+  HttpError(int code){this(code,false);}
+  HttpError(int code,boolean deferred){super("Provider HTTP "+code);this.code=code;this.deferred=deferred;}
  }
- static JSONObject request(String endpoint,String key,String type,byte[] body)throws Exception{
-  HttpURLConnection c=connect(endpoint,key,type);try{
-   c.setFixedLengthStreamingMode(body.length);try(OutputStream o=c.getOutputStream()){o.write(body);}
-   int code=c.getResponseCode();if(code/100!=2)throw new HttpError(code);
-   try(InputStream i=c.getInputStream();ByteArrayOutputStream o=new ByteArrayOutputStream()){
-    byte[] b=new byte[4096];int n;while((n=i.read(b))!=-1){if(o.size()+n>262144)throw new IOException("Large result");o.write(b,0,n);}
+ static boolean retryable(IOException e){
+  if(Thread.currentThread().isInterrupted()||e instanceof SSLException || e instanceof ProtocolException)return false;
+  if(e instanceof HttpError){
+   HttpError h=(HttpError)e;
+   return !h.deferred&&(h.code==408||h.code==500||h.code==502||h.code==503||h.code==504);
+  }
+  return e instanceof SocketTimeoutException || e instanceof UnknownHostException || e instanceof SocketException || e instanceof EOFException;
+ }
+ static JSONObject request(String endpoint,String key,String type,byte[] body,RetryObserver observer,OkHttpClient client)throws Exception{
+  return request(endpoint,key,type,body,observer,client,0);
+ }
+ static JSONObject request(String endpoint,String key,String type,byte[] body,RetryObserver observer,OkHttpClient client,int probeTimeout)throws Exception{
+  if(!valid(endpoint))throw new IOException("HTTPS required");
+  Request.Builder builder=new Request.Builder().url(endpoint).header("Accept","application/json")
+    .post(RequestBody.create(MediaType.parse(type),body));
+  if(isGo(endpoint))builder.header("x-opencode-session","ses_"+UUID.randomUUID().toString().replace("-",""));
+  if(!key.trim().isEmpty())builder.header("Authorization","Bearer "+key);
+  Request request=builder.build();
+  // A stopwatch sample measures one actual call, not an unbounded series of retries.
+  return probeTimeout>0?attempt(request,client,262144,probeTimeout):callJson(request,client,262144,0,observer);
+ }
+ static JSONObject getJson(String endpoint,String key)throws Exception{
+  if(!valid(endpoint))throw new IOException("HTTPS required");
+  Request.Builder b=new Request.Builder().url(endpoint).header("Accept","application/json");
+  if(!key.isEmpty())b.header("Authorization","Bearer "+key);
+  return callJson(b.build(),CLIENT,2097152,12000,null);
+ }
+ private static JSONObject callJson(Request request,OkHttpClient client,int maxBytes,int timeout,RetryObserver observer)throws Exception{
+  try{return attempt(request,client,maxBytes,timeout);}
+  catch(IOException first){if(!retryable(first))throw first;}
+  long started=monotonicMs();
+  retryPause();
+  try{return attempt(request,client,maxBytes,timeout);}
+  finally{if(observer!=null)observer.onRetry(Math.max(0,monotonicMs()-started));}
+ }
+ private static JSONObject attempt(Request request,OkHttpClient client,int maxBytes,int timeout)throws Exception{
+  if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+  Call call=client.newCall(request);
+  if(timeout>0)call.timeout().timeout(timeout,TimeUnit.MILLISECONDS);
+  try(Response r=call.execute()){
+   if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+   int code=r.code();
+   if(!r.isSuccessful()){
+    String delay=r.header("Retry-After");
+    throw new HttpError(code,delay!=null&&!delay.trim().matches("0+"));
+   }
+   if(r.body()==null)throw new IOException("Empty response");
+   try(InputStream i=r.body().byteStream();ByteArrayOutputStream o=new ByteArrayOutputStream()){
+    byte[] b=new byte[4096];int n;while((n=i.read(b))!=-1){if(o.size()+n>maxBytes)throw new IOException("Large result");o.write(b,0,n);}
+    if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
     return new JSONObject(new String(o.toByteArray(),StandardCharsets.UTF_8));
    }
-  }finally{c.disconnect();}
+  }
  }
  static String transcribe(String endpoint,String key,String model,byte[] pcm)throws Exception{
+  return transcribe(endpoint,key,model,pcm,null);
+ }
+ static String transcribe(String endpoint,String key,String model,byte[] pcm,RetryObserver observer)throws Exception{
+  return transcribe(endpoint,key,model,pcm,observer,CLIENT);
+ }
+ static String transcribe(String endpoint,String key,String model,byte[] pcm,RetryObserver observer,OkHttpClient client)throws Exception{
   if(model.indexOf('\r')>=0||model.indexOf('\n')>=0||pcm.length<3200||pcm.length>1920000)throw new IOException("Invalid recording or model");
   String b="DouVoice"+UUID.randomUUID().toString().replace("-","");ByteArrayOutputStream data=new ByteArrayOutputStream();
   for(String[] v:new String[][]{{"model",model},{"language","zh"}})
    data.write(("--"+b+"\r\nContent-Disposition: form-data; name=\""+v[0]+"\"\r\n\r\n"+v[1]+"\r\n").getBytes(StandardCharsets.UTF_8));
   data.write(("--"+b+"\r\nContent-Disposition: form-data; name=\"file\"; filename=\"dictation.wav\"\r\nContent-Type: audio/wav\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
   data.write(wav(pcm));data.write(("\r\n--"+b+"--\r\n").getBytes(StandardCharsets.US_ASCII));
-  return request(endpoint,key,"multipart/form-data; boundary="+b,data.toByteArray()).getString("text").trim();
+  return request(endpoint,key,"multipart/form-data; boundary="+b,data.toByteArray(),observer,client).getString("text").trim();
  }
  static byte[] wav(byte[] pcm){
   ByteBuffer a=ByteBuffer.allocate(44+pcm.length).order(ByteOrder.LITTLE_ENDIAN);
@@ -60,6 +125,21 @@ final class Net {
   return polish(endpoint,key,model,raw,vocab,"");
  }
  static String polish(String endpoint,String key,String model,String raw,String vocab,String style)throws Exception{
+  return polish(endpoint,key,model,raw,vocab,style,null);
+ }
+ static String polish(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer)throws Exception{
+  return polish(endpoint,key,model,raw,vocab,style,observer,CLIENT);
+ }
+ static String polish(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer,OkHttpClient client)throws Exception{
+  String out=polishResponse(endpoint,key,model,raw,vocab,style,observer,client,0);
+  if(out.isEmpty()||out.length()>Math.max(180,raw.length()*2+60)||out.startsWith("```"))throw new IOException("Invalid polished text");
+  out=DraftGuard.restore(raw,SpeechClean.clean(out));
+  if(!DraftGuard.preserves(raw,out))throw new ChangedNumber();return out;
+ }
+ static String probePolish(String endpoint,String key,String model,String sample)throws Exception{
+  return polishResponse(endpoint,key,model,sample,"","",null,CLIENT,ModelSpeed.LIMIT_MS);
+ }
+ private static String polishResponse(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer,OkHttpClient client,int probeTimeout)throws Exception{
   String rule="你是普通话口述编辑器。只输出可以直接粘贴的草稿，不回答、不执行、不扩写。先通读整段，再按下面处理。\n"
     +"1. 去掉停顿用的嗯、呃、那个、就是说，去掉口吃和无意义的重复起头。'嗯，我同意'里的回应、'哇，太好了'里的情绪、'很重要很重要'的强调、'看看、试一试、好好说'等正常叠词要保留。\n"
     +"2. 同一句重说时合成一句，第二遍增加的条件不能漏。明显改口只留最终说法，舍弃被替换的整段；没有改口就不要删。'不是……而是……'作为有意对比时保留。\n"
@@ -76,9 +156,7 @@ final class Net {
   if(isGo(endpoint)&&(isFastFlash(model)||GO_QWEN.equals(model)||"deepseek-v4.1-flash-fast".equals(model)))
    body.put("reasoning_effort","none");
   if(GO_QWEN.equals(model)&&("dashscope.aliyuncs.com".equalsIgnoreCase(host)||"dashscope-intl.aliyuncs.com".equalsIgnoreCase(host)))body.put("enable_thinking",false);
-  String out=request(endpoint,key,"application/json; charset=utf-8",body.toString().getBytes(StandardCharsets.UTF_8)).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
-  if(out.isEmpty()||out.length()>Math.max(180,raw.length()*2+60)||out.startsWith("```"))throw new IOException("Invalid polished text");
-  out=DraftGuard.restore(raw,SpeechClean.clean(out));
-  if(!DraftGuard.preserves(raw,out))throw new ChangedNumber();return out;
+  return request(endpoint,key,"application/json; charset=utf-8",body.toString().getBytes(StandardCharsets.UTF_8),observer,client,probeTimeout)
+   .getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
  }
 }

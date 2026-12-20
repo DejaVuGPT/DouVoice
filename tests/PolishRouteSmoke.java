@@ -5,8 +5,8 @@ public final class PolishRouteSmoke {
   String a="我觉得界面挺好的。",b="我觉得界面挺好的，可不可以把按钮再大一点？";
   int[] calls={0};
   PolishResult full=PolishResult.finish(a+b,true,true,"",t->{calls[0]++;check(t.contains(a)&&t.contains(b));return "我觉得界面挺好的，可不可以把按钮再大一点？";});
-  check(calls[0]==1&&full.status.equals("AI 润色完成"));
-  PolishResult unchanged=PolishResult.finish(b,true,true,"",t->t);check(unchanged.status.contains("未改动"));
+  check(calls[0]==1&&full.status.equals("AI 润色完成")&&full.why==VoiceJournal.Reason.POLISH_APPLIED);
+  PolishResult unchanged=PolishResult.finish(b,true,true,"",t->t);check(unchanged.status.equals("AI 检查无须修改")&&unchanged.why==VoiceJournal.Reason.POLISH_UNCHANGED);
   check(PolishResult.finish("收到。",true,true,"",t->{throw new AssertionError();}).status.contains("常用短句"));
   check(PolishResult.finish(b,false,true,"",t->{throw new AssertionError();}).text.equals(b));
   check(PolishResult.finish(b,true,false,"",t->{throw new AssertionError();}).status.contains("配置不完整"));
