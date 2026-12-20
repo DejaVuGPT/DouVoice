@@ -6,6 +6,10 @@
 
 It is designed for spoken Chinese first, with AI speech recognition. Tap the floating button, speak, and insert the result into the focused text field. It keeps your usual keyboard and never sends messages automatically. It supports recognition hints, on-device terminology corrections, and optional cloud cleanup.
 
+## Why I built it
+
+I wanted fewer taps in a chat. Focus the message field and tap the floating button to speak, without opening your keyboard’s voice controls. The result goes back into that field as a draft. After trying Wispr Flow and Typeless, I found that a subscription didn’t make sense for how often I use them. WeChat Keyboard sometimes recognizes my speech more accurately, but I prefer the shorter workflow. The source is free; optional cloud services may charge for API usage.
+
 **Device testing: one Lenovo Motorola (moto) phone only.** X and WeCom text insertion worked on that phone. No other phone models have been tested, and compatibility with other apps is not guaranteed.
 
 ## Build and privacy

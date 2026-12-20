@@ -6,6 +6,10 @@
 
 Está pensado principalmente para el chino hablado y usa IA para reconocer la voz. Toca el botón flotante, habla e inserta el resultado en el campo de texto activo. Conserva tu teclado habitual y nunca envía mensajes automáticamente. Admite términos de referencia para el reconocimiento, correcciones locales y una revisión opcional en la nube.
 
+## Por qué lo hice
+
+Quería dar menos toques al escribir en un chat. Selecciono el campo del mensaje y toco el botón flotante para hablar, sin abrir los controles de voz del teclado. El texto vuelve al mismo campo como borrador. Probé Wispr Flow y Typeless, pero por la frecuencia con que los uso no me compensaba pagar una suscripción. A veces el teclado de WeChat reconoce mejor lo que digo, pero prefiero el flujo más corto. El código es gratuito; los servicios opcionales en la nube pueden cobrar por el uso de su API.
+
 **Pruebas en dispositivos: solo en un teléfono Motorola (moto) de Lenovo.** En ese teléfono se comprobó la inserción de texto en X y WeCom. No se han probado otros modelos ni se garantiza la compatibilidad con otras aplicaciones.
 
 ## Compilación y privacidad

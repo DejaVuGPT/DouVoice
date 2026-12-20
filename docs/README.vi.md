@@ -6,6 +6,10 @@
 
 Ứng dụng ưu tiên tiếng Trung và dùng AI để nhận dạng giọng nói. Chạm nút nổi, nói rồi chèn văn bản vào ô đang nhập. Ứng dụng giữ nguyên bàn phím bạn đang dùng và không tự gửi tin nhắn. Ứng dụng hỗ trợ từ gợi ý khi nhận dạng, sửa thuật ngữ trên thiết bị và tùy chọn chỉnh văn bản qua dịch vụ đám mây.
 
+## Vì sao tôi làm ứng dụng này
+
+Tôi muốn bớt thao tác khi nhắn tin. Chọn ô nhập rồi chạm nút nổi để nói, không cần mở tính năng nhập giọng nói của bàn phím. Văn bản được điền lại vào đúng ô đó dưới dạng bản nháp. Tôi đã thử Wispr Flow và Typeless nhưng thấy phí thuê bao không phù hợp với tần suất sử dụng của mình. Bàn phím WeChat đôi lúc nhận dạng lời tôi chính xác hơn, nhưng tôi thích cách thao tác ngắn hơn. Mã nguồn miễn phí; các dịch vụ đám mây tùy chọn có thể tính phí API.
+
 **Thiết bị đã thử: chỉ một điện thoại Motorola (moto) của Lenovo.** Đã xác nhận chèn được văn bản vào X và WeCom trên điện thoại này. Chưa thử các mẫu máy khác và không bảo đảm tương thích với mọi ứng dụng.
 
 ## Biên dịch và quyền riêng tư
