@@ -2,9 +2,9 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
-**DouVoice is an Android voice input method.** Developers can dictate bug reports, test steps, and technical notes instead of typing them on a phone. It is also designed for everyday notes and chat drafts.
+**DouVoice is an AI-powered voice input method for Android.** Developers can dictate bug reports, test steps, and technical notes instead of typing them on a phone. It is also designed for everyday notes and chat drafts.
 
-DouVoice is a Chinese-first Android dictation tool. Tap the floating button, speak, and insert the result into the focused text field. It keeps your usual keyboard and never sends messages automatically. It supports recognition hints, on-device terminology corrections, and optional cloud cleanup.
+It is designed for spoken Chinese first, with AI speech recognition. Tap the floating button, speak, and insert the result into the focused text field. It keeps your usual keyboard and never sends messages automatically. It supports recognition hints, on-device terminology corrections, and optional cloud cleanup.
 
 **Device testing: one Lenovo Motorola (moto) phone only.** X and WeCom text insertion worked on that phone. No other phone models have been tested, and compatibility with other apps is not guaranteed.
 

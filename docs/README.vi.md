@@ -2,9 +2,9 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
-**DouVoice là phương thức nhập liệu bằng giọng nói trên Android.** Lập trình viên có thể đọc báo cáo lỗi, các bước kiểm thử và ghi chú kỹ thuật thay vì gõ trên điện thoại. Ứng dụng cũng hữu ích cho ghi chú và trò chuyện hằng ngày.
+**DouVoice là phương thức nhập liệu bằng giọng nói dùng AI trên Android.** Lập trình viên có thể đọc báo cáo lỗi, các bước kiểm thử và ghi chú kỹ thuật thay vì gõ trên điện thoại. Ứng dụng cũng hữu ích cho ghi chú và trò chuyện hằng ngày.
 
-DouVoice là công cụ nhập liệu bằng giọng nói trên Android, ưu tiên tiếng Trung. Chạm nút nổi, nói rồi chèn văn bản vào ô đang nhập. Ứng dụng giữ nguyên bàn phím bạn đang dùng và không tự gửi tin nhắn. Ứng dụng hỗ trợ từ gợi ý khi nhận dạng, sửa thuật ngữ trên thiết bị và tùy chọn chỉnh văn bản qua dịch vụ đám mây.
+Ứng dụng ưu tiên tiếng Trung và dùng AI để nhận dạng giọng nói. Chạm nút nổi, nói rồi chèn văn bản vào ô đang nhập. Ứng dụng giữ nguyên bàn phím bạn đang dùng và không tự gửi tin nhắn. Ứng dụng hỗ trợ từ gợi ý khi nhận dạng, sửa thuật ngữ trên thiết bị và tùy chọn chỉnh văn bản qua dịch vụ đám mây.
 
 **Thiết bị đã thử: chỉ một điện thoại Motorola (moto) của Lenovo.** Đã xác nhận chèn được văn bản vào X và WeCom trên điện thoại này. Chưa thử các mẫu máy khác và không bảo đảm tương thích với mọi ứng dụng.
 

@@ -2,9 +2,9 @@
 
 [简体中文](../README.md) | [繁體中文](README.zh-TW.md) | [English](README.en.md) | [Español](README.es.md) | [Tiếng Việt](README.vi.md)
 
-**DouVoice es un método de entrada por voz para Android.** Permite dictar informes de errores, pasos de prueba y notas técnicas en vez de teclearlos en el teléfono. También sirve para notas y mensajes del día a día.
+**DouVoice es un método de entrada por voz con IA para Android.** Permite dictar informes de errores, pasos de prueba y notas técnicas en vez de teclearlos en el teléfono. También sirve para notas y mensajes del día a día.
 
-DouVoice es una herramienta de dictado para Android pensada principalmente para el chino. Toca el botón flotante, habla e inserta el resultado en el campo de texto activo. Conserva tu teclado habitual y nunca envía mensajes automáticamente. Admite términos de referencia para el reconocimiento, correcciones locales y una revisión opcional en la nube.
+Está pensado principalmente para el chino hablado y usa IA para reconocer la voz. Toca el botón flotante, habla e inserta el resultado en el campo de texto activo. Conserva tu teclado habitual y nunca envía mensajes automáticamente. Admite términos de referencia para el reconocimiento, correcciones locales y una revisión opcional en la nube.
 
 **Pruebas en dispositivos: solo en un teléfono Motorola (moto) de Lenovo.** En ese teléfono se comprobó la inserción de texto en X y WeCom. No se han probado otros modelos ni se garantiza la compatibilidad con otras aplicaciones.
 
