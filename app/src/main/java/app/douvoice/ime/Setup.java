@@ -132,6 +132,7 @@ public final class Setup extends Activity {
   Switch bubble=toggle("语音悬浮球",p.getBoolean("bubble",true));
   bubble.setOnCheckedChangeListener((v,on)->{p.edit().putBoolean("bubble",on).apply();if(on&&Bubble.instance==null){toast("请开启系统无障碍");openPanel("check");}else sync();});
   label("点球听写，点 ✓ 填入；长按 3 秒开始本地录音。",14,false);
+  if(ScreenTextBridge.available())label("双击截屏取字：离线识别当前窗口里的中英文，可选中复制或复制全文。",14,false);
   button("外观与手势",()->openPanel("bubble"));
   }else label("此系统可使用豆豆语音键盘，请在权限管理中启用。",14,false);
   draft=button("复制未填入的草稿",this::clip);

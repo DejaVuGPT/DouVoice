@@ -38,7 +38,8 @@ public final class BubbleCapture extends Activity {
   String url=prefs.getString("url",Setup.DS),key=prefs.getString("key",""),model=prefs.getString("model","");
   configured=Net.valid(url)&&!key.trim().isEmpty()&&!model.trim().isEmpty();
   String style=getIntent().getStringExtra("style");
-  if(enabled&&configured)plan=new PolishPlan(t->Net.polish(url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style));
+  if(enabled&&configured)plan=new PolishPlan(t->Net.polish(
+   url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style,PolishBudget.remaining(polishUntil,RunTiming.now())));
  }
 
 
@@ -53,6 +54,7 @@ public final class BubbleCapture extends Activity {
  TextView stage;
  ProgressBar line;
  long since;
+ volatile long polishUntil;
  void phase(String title){
   if(closed||failed||isFinishing())return;
   stage.setText(title);
@@ -228,13 +230,14 @@ public final class BubbleCapture extends Activity {
   recording=false;processing=true;stop.setEnabled(false);
   if(sr!=null){sr.destroy();sr=null;}
   final String transcript=TermCorrections.apply(raw,corrections);
-  String local=SpeechClean.clean(transcript);final String fallback=SpeechClean.fallback(transcript);
+  String local=SpeechClean.clean(transcript);
   if(!enabled||!configured||SpeechClean.ready(local,vocab)){
    finishResult(PolishResult.finish(transcript,enabled,configured,vocab,t->t));return;
   }
   step=POLISH;phase("AI 润色中");
   long startedAt=SystemClock.elapsedRealtime();
-  h.postDelayed(()->finishResult(new PolishResult(fallback,"AI 异常回退 · 润色超时").timed(startedAt)),18000);
+  int budget=PolishBudget.TIMEOUT_MS;polishUntil=PolishBudget.deadline(startedAt);
+  h.postDelayed(()->finishResult(PolishResult.timeout(transcript).timed(startedAt)),budget);
   new Thread(()->{
    if(closed)return;
    PolishResult result=PolishResult.finish(transcript,true,true,vocab,plan::finish);

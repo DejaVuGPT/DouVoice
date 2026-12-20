@@ -136,15 +136,16 @@ public final class VoiceIme extends InputMethodService {
   boolean enabled=p.getBoolean("clean",false);
   String url=p.getString("url",Setup.DS),key=p.getString("key",""),model=p.getString("model",""),vocab=p.getString("vocab","");
   boolean configured=Net.valid(url)&&!key.trim().isEmpty()&&!model.trim().isEmpty();
-  String local=SpeechClean.clean(transcript);final String fallback=SpeechClean.fallback(transcript);
+  String local=SpeechClean.clean(transcript);
   if(!enabled||!configured||SpeechClean.ready(local,vocab)){
    finishPolish(job,PolishResult.finish(transcript,enabled,configured,vocab,t->t));return;
   }
   state=PROCESS;render("AI 润色中…");
   long startedAt=android.os.SystemClock.elapsedRealtime();
-  main.postDelayed(()->finishPolish(job,new PolishResult(fallback,"AI 异常回退 · 润色超时").timed(startedAt)),18000);
+  int budget=PolishBudget.TIMEOUT_MS;long deadline=PolishBudget.deadline(startedAt);
+  main.postDelayed(()->finishPolish(job,PolishResult.timeout(transcript).timed(startedAt)),budget);
   polishRequest=worker.submit(()->{if(job!=seq)return;
-   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab));
+   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab,"",PolishBudget.remaining(deadline,RunTiming.now())));
    main.post(()->finishPolish(job,result.timed(startedAt)));
   });
  }

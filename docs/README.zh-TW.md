@@ -4,6 +4,10 @@
 
 [下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases)
 
+## 標準版與 Plus
+
+**0.1.38** 保留聽寫、AI 潤飾與本機錄音，不內建辨識套件，也不要求截圖能力。**0.1.38 Plus** 供 Android 14 以上的 ARM64 手機使用，新增雙擊截圖取字，內建 [Google ML Kit 文字辨識 v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)。套件可辨識文字區塊、行與位置；豆豆只在本機擷取中英文文字，供預覽和複製，不翻譯、不潤飾、不儲存或上傳截圖。Google 的套件可能回傳效能與使用指標，詳見[條款與隱私](https://developers.google.com/ml-kit/terms)。潤飾等候不再和錄音長度綁定。
+
 **豆豆語音是 Android AI 語音輸入法。** 開發者可以口述 Bug 重現步驟、測試結論和技術備註；也適合日常筆記與聊天，省下在手機上逐字輸入的時間。
 
 以中文口述為主，支援 AI 語音辨識。點懸浮球說話，停止後把文字填進目前的輸入欄，不更換原來的鍵盤，也不會自動送出。支援熱詞、本機專用詞更正，以及可選的雲端潤飾。

@@ -110,6 +110,7 @@ final class Net {
  }
  static String trimTo(String s,int n){return s.length()>n?s.substring(0,n):s;}
  static class ChangedNumber extends IOException { private static final long serialVersionUID=1L; }
+ static final class IncompletePolish extends IOException {}
  static final String GO_QWEN="qwen3.8-flash", GO_DEEPSEEK="deepseek-v4.1-flash";
  static boolean isGo(String endpoint){
   try{URI u=new URI(endpoint);return valid(endpoint)&&"opencode.ai".equalsIgnoreCase(u.getHost())&&u.getPath().startsWith("/inference/go/");}
@@ -139,7 +140,7 @@ final class Net {
   try{
    if(isGo(endpoint))c.setRequestProperty("x-opencode-session","ses_"+UUID.randomUUID().toString().replace("-",""));
    c.setRequestMethod("POST");c.setInstanceFollowRedirects(false);c.setConnectTimeout(timeout>0?Math.min(9000,timeout):9000);
-   c.setReadTimeout(timeout>0?Math.min(18000,timeout):18000);
+   c.setReadTimeout(timeout>0?timeout:PolishBudget.TIMEOUT_MS);
    c.setDoOutput(true);c.setRequestProperty("Content-Type",type);c.setRequestProperty("Accept","application/json");
    if(!key.trim().isEmpty())c.setRequestProperty("Authorization","Bearer "+key);
    c.setFixedLengthStreamingMode(body.length);
@@ -162,7 +163,12 @@ final class Net {
   }finally{if(deadline!=null)deadline.cancel(false);c.disconnect();}
  }
  static String polish(String endpoint,String key,String model,String raw,String vocab,String style)throws Exception{
-  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,(u,k,t,b)->directPolish(u,k,t,b,0)));
+  return polish(endpoint,key,model,raw,vocab,style,PolishBudget.TIMEOUT_MS);
+ }
+ static String polish(String endpoint,String key,String model,String raw,String vocab,String style,int budgetMs)throws Exception{
+  if(budgetMs<=0)throw new SocketTimeoutException();
+  int budget=Math.min(PolishBudget.TIMEOUT_MS,budgetMs);
+  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,(u,k,t,b)->directPolish(u,k,t,b,budget)));
  }
  static String polish(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer,OkHttpClient client)throws Exception{
   return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,(u,k,t,b)->request(u,k,t,b,observer,client)));
@@ -193,7 +199,11 @@ final class Net {
   if(isGo(endpoint)&&(isFastFlash(model)||GO_QWEN.equals(model)||"deepseek-v4.1-flash-fast".equals(model)))
    body.put("reasoning_effort","none");
   if(GO_QWEN.equals(model)&&("dashscope.aliyuncs.com".equalsIgnoreCase(host)||"dashscope-intl.aliyuncs.com".equalsIgnoreCase(host)))body.put("enable_thinking",false);
-  return post.send(endpoint,key,"application/json; charset=utf-8",body.toString().getBytes(StandardCharsets.UTF_8))
-   .getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content").trim();
+  JSONObject choice=post.send(endpoint,key,"application/json; charset=utf-8",body.toString().getBytes(StandardCharsets.UTF_8))
+   .getJSONArray("choices").getJSONObject(0);
+  String reason=choice.isNull("finish_reason")?"":choice.optString("finish_reason","").trim();
+  // Some compatible providers omit finish_reason. An explicit non-stop result is not a complete draft.
+  if(!reason.isEmpty()&&!"stop".equalsIgnoreCase(reason))throw new IncompletePolish();
+  return choice.getJSONObject("message").getString("content").trim();
  }
 }

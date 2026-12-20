@@ -23,8 +23,11 @@ final class PolishResult {
    if(result==null||result.trim().isEmpty())return new PolishResult(fallback,"AI 异常回退 · 润色返回空白",VoiceJournal.Reason.EMPTY_RESPONSE,0);
    if(!DraftGuard.preserves(local,result))throw new Net.ChangedNumber();
    return new PolishResult(result.equals(local)?fallback:result,result.equals(local)?"AI 检查无须修改":"AI 润色完成",result.equals(local)?VoiceJournal.Reason.POLISH_UNCHANGED:VoiceJournal.Reason.POLISH_APPLIED,0);
-  }catch(Exception e){return new PolishResult(fallback,"AI 异常回退 · "+reason(e),e instanceof Net.ChangedNumber?VoiceJournal.Reason.GUARDED_NUMBER:VoiceJournal.from(e),VoiceJournal.code(e));}
+  }catch(Net.IncompletePolish e){return new PolishResult(raw,"AI 异常回退 · 润色返回不完整 · 转写原文",VoiceJournal.Reason.POLISH_INCOMPLETE,0);}
+  catch(SocketTimeoutException e){return timeout(raw);}
+  catch(Exception e){return new PolishResult(fallback,"AI 异常回退 · "+reason(e),e instanceof Net.ChangedNumber?VoiceJournal.Reason.GUARDED_NUMBER:VoiceJournal.from(e),VoiceJournal.code(e));}
  }
+ static PolishResult timeout(String raw){return new PolishResult(raw,"AI 异常回退 · 润色超时 · 转写原文");}
  static String reason(Exception e){
   if(e instanceof Net.ChangedNumber)return "数字或否定词校验未通过";
   if(e instanceof Net.HttpError){

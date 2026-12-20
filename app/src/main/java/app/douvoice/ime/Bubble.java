@@ -18,6 +18,21 @@ public final class Bubble extends AccessibilityService {
  final Runnable update=()->{queued=false;String before=this.state;refresh();if(!this.state.equals(before))Setup.statusChanged();};
  boolean queued,busy,captureReady,localRecording,localRecordingReady;int seq,localRecordId;long previewUntil;
  final BubbleGesture hold=new BubbleGesture();int holdWindow=-1;
+ final ScreenTap screenTap=new ScreenTap();
+ int screenId,screenWindow=-1;
+ boolean screenReading;
+ final Runnable delayedTap=()->{
+  int window=screenTap.takeSingle();
+  if(window>=0&&window==activeWindow()&&this.dot!=null&&screenAllowed(window))this.dot.performClick();
+ };
+ void cancelScreenTap(){h.removeCallbacks(delayedTap);screenTap.cancel();}
+ boolean screenAllowed(int window){
+  if(window<0||busy||localRecording||screenReading||!Setup.prefs(this).getBoolean("bubble",true)
+   ||getSystemService(KeyguardManager.class).isKeyguardLocked())return false;
+  AccessibilityNodeInfo n=focusedIn(window);EditorInfo e=editor();
+  try{return !privateNode(n)&&(e==null||e.inputType==0||VoiceIme.accepts(e.inputType));}
+  finally{release(n);}
+ }
  final Runnable holdTimer=()->{if(hold.timer(SystemClock.uptimeMillis())==BubbleGesture.Outcome.RECORD)beginLocalRecording(true);};
  WindowManager wm;WindowManager.LayoutParams params;ImageButton dot;
  AccessibilityNodeInfo origin; String originalPackage;int originalWindow,originalField,selA,selB;long originalSession;boolean originalEmpty,originalTextEditor,focusRequested,focusAccepted;
@@ -25,7 +40,7 @@ public final class Bubble extends AccessibilityService {
  String retryText,retryPackage;long retryTask,retryUntil;
  String state="服务尚未连接";
  final SharedPreferences.OnSharedPreferenceChangeListener changes=(p,k)->{
-  if("bubble".equals(k)&&!p.getBoolean(k,false))cancel();
+  if("bubble".equals(k)&&!p.getBoolean(k,false)){cancel();cancelScreenTap();clearScreen();}
   if("bubble".equals(k)||"pin".equals(k)||"left".equals(k)||"horizontal".equals(k)||"glyph".equals(k)||"transparency".equals(k)||"height".equals(k)||(BubbleRules.DIAMETER_KEY.equals(k)||BubbleRules.LEGACY_SIZE_KEY.equals(k)))schedule();
  };
  class Hook extends InputMethod {
@@ -43,8 +58,8 @@ public final class Bubble extends AccessibilityService {
  @Override public void onAccessibilityEvent(AccessibilityEvent e){schedule();}
  void schedule(){if(!queued){queued=true;h.postDelayed(update,16);}}
  @Override public void onConfigurationChanged(android.content.res.Configuration c){super.onConfigurationChanged(c);schedule();}
- @Override public void onInterrupt(){cancel();hide();}
- @Override public void onDestroy(){Setup.prefs(this).unregisterOnSharedPreferenceChangeListener(changes);cancel();hide();h.removeCallbacksAndMessages(null);if(instance==this)instance=null;Setup.statusChanged();super.onDestroy();}
+ @Override public void onInterrupt(){cancel();clearScreen();hide();}
+ @Override public void onDestroy(){Setup.prefs(this).unregisterOnSharedPreferenceChangeListener(changes);cancel();clearScreen();hide();h.removeCallbacksAndMessages(null);if(instance==this)instance=null;Setup.statusChanged();super.onDestroy();}
  void release(AccessibilityNodeInfo n){if(n!=null&&Build.VERSION.SDK_INT<33)n.recycle();}
  boolean privateNode(AccessibilityNodeInfo n){return n!=null&&(n.isPassword()||Build.VERSION.SDK_INT>=34&&n.isAccessibilityDataSensitive());}
  boolean editableNode(AccessibilityNodeInfo n){return n!=null&&n.isEditable()&&!privateNode(n)&&n.isEnabled()&&n.isVisibleToUser();}
@@ -112,7 +127,7 @@ public final class Bubble extends AccessibilityService {
   if(wm==null)return;
   boolean preview=SystemClock.uptimeMillis()<previewUntil;
   SharedPreferences p=Setup.prefs(this);
-  if((!p.getBoolean("bubble",true)&&!preview)||busy||localRecording||getSystemService(KeyguardManager.class).isKeyguardLocked()){state=localRecording?"正在本地录音":busy?"正在录音或整理":"悬浮球已关闭或屏幕锁定";hide();return;}
+  if((!p.getBoolean("bubble",true)&&!preview)||busy||localRecording||screenReading||ScreenTextBridge.previewing()||getSystemService(KeyguardManager.class).isKeyguardLocked()){state=localRecording?"正在本地录音":busy?"正在录音或整理":"悬浮球已关闭或屏幕锁定";hide();return;}
   if(Build.VERSION.SDK_INT<33&&!preview){state="悬浮球需要 Android 13 或以上";hide();return;}
   EditorInfo info=editor();AccessibilityNodeInfo n=focused();
   boolean secure=privateNode(n)||(info!=null&&!VoiceIme.accepts(info.inputType)&&info.inputType!=0);
@@ -146,7 +161,7 @@ public final class Bubble extends AccessibilityService {
     postInvalidateOnAnimation();
    }
   };v.setImageResource(Setup.glyph(p));v.setAlpha(BubbleRules.alpha(p.getInt("transparency",45)));v.setScaleType(ImageView.ScaleType.FIT_CENTER);v.setPadding(0,0,0,0);
-  v.setBackgroundColor(Color.TRANSPARENT);v.setContentDescription("单击听写，长按三秒本地录音");v.setOnClickListener(w->begin());
+  v.setBackgroundColor(Color.TRANSPARENT);v.setContentDescription(ScreenTextBridge.available()?"单击听写，快速双击截屏取字，按住三秒本地录音":"单击听写，按住三秒本地录音");v.setOnClickListener(w->begin());
   v.setOnLongClickListener(w->{beginLocalRecording(false);return true;});v.setOnTouchListener(new Drag());
   WindowManager.LayoutParams a=new WindowManager.LayoutParams(size,size,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
     WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,PixelFormat.TRANSLUCENT);
@@ -162,14 +177,17 @@ public final class Bubble extends AccessibilityService {
  int ballSize(SharedPreferences p){return dp(Setup.bubbleDiameter(p));}
  boolean dragging;
  class Drag implements View.OnTouchListener {
-  float x,y;int start,startX,slop,size;boolean multiTouch;
+  float x,y;int start,startX,slop,size;boolean multiTouch,secondTap;
   public boolean onTouch(View v,MotionEvent e){
    if(v!=dot||params==null)return false;
    SharedPreferences p=Setup.prefs(Bubble.this);
    switch(e.getActionMasked()){
     case MotionEvent.ACTION_DOWN:
      cancelHold();multiTouch=false;
-     holdWindow=activeWindow();hold.start(e.getDownTime());h.postAtTime(holdTimer,hold.deadline());v.invalidate();
+     holdWindow=activeWindow();
+     secondTap=ScreenTextBridge.available()&&screenTap.takeSecond(e.getDownTime(),holdWindow);
+     h.removeCallbacks(delayedTap);
+     hold.start(e.getDownTime());h.postAtTime(holdTimer,hold.deadline());v.invalidate();
      x=e.getRawX();y=e.getRawY();start=params.y;startX=params.x;
      size=params.width;
      slop=BubbleRules.threshold(p.getInt("touch",1),ViewConfiguration.get(Bubble.this).getScaledTouchSlop())+Math.max(0,(size-dp(54))/4);
@@ -192,7 +210,16 @@ public final class Bubble extends AccessibilityService {
      v.invalidate();
      if(!dragging){
       if(action==BubbleGesture.Outcome.RECORD)beginLocalRecording(true);
-      else if(action==BubbleGesture.Outcome.TAP)v.performClick();
+      else if(action==BubbleGesture.Outcome.TAP){
+       int window=activeWindow();
+       if(!ScreenTextBridge.available()||window<0||SystemClock.uptimeMillis()<previewUntil)v.performClick();
+       else if(holdWindow==window&&secondTap){
+        if(ScreenTap.quick(e.getDownTime(),e.getEventTime()))beginScreenRead(window);
+       }else if(holdWindow==window){
+        screenTap.start(e.getEventTime(),window);
+        h.postAtTime(delayedTap,e.getEventTime()+ScreenTap.GAP);
+       }
+      }
       schedule();
       return true;
      }
@@ -207,7 +234,38 @@ public final class Bubble extends AccessibilityService {
   }
  }
  void cancelHold(){h.removeCallbacks(holdTimer);hold.cancel();if(dot!=null)dot.invalidate();}
- void hide(){cancelHold();dragging=false;if(dot!=null){try{wm.removeViewImmediate(dot);}catch(RuntimeException ignored){}dot=null;params=null;}}
+ void hide(){cancelScreenTap();cancelHold();dragging=false;if(dot!=null){try{wm.removeViewImmediate(dot);}catch(RuntimeException ignored){}dot=null;params=null;}}
+ void clearScreen(){screenId++;screenReading=false;screenWindow=-1;}
+ boolean acceptsScreen(int id,int window){
+  return screenReading&&id==screenId&&screenWindow==window&&activeWindow()==window
+   &&Setup.prefs(this).getBoolean("bubble",true)&&!getSystemService(KeyguardManager.class).isKeyguardLocked();
+ }
+ void finishScreen(int id,String result,String error){
+  if(!screenReading||id!=screenId)return;
+  boolean current=acceptsScreen(id,screenWindow);
+  clearScreen();
+  if(current&&result!=null&&!result.isBlank()){
+   try{ScreenTextBridge.open(this,result);}
+   catch(RuntimeException ignored){toast("无法打开取字结果，请重试");}
+  }else if(current){toast(error==null?"没有识别到文字":error);}
+  schedule();
+ }
+ void beginScreenRead(int window){
+  if(!ScreenTextBridge.available()||!screenAllowed(window)||activeWindow()!=window||ownWindow(window))return;
+  int id=++screenId;screenWindow=window;screenReading=true;hide();
+  h.postDelayed(()->finishScreen(id,null,"截屏取字超时，请重试"),8000);
+  try{
+   takeScreenshotOfWindow(window,getMainExecutor(),new TakeScreenshotCallback(){
+    @Override public void onSuccess(ScreenshotResult result){
+     if(!acceptsScreen(id,window)){result.getHardwareBuffer().close();finishScreen(id,null,null);return;}
+     ScreenTextBridge.recognize(Bubble.this,result,(text,error)->finishScreen(id,text,error));
+    }
+    @Override public void onFailure(int code){
+     finishScreen(id,null,code==ERROR_TAKE_SCREENSHOT_SECURE_WINDOW?"这个页面禁止截屏":"无法截取当前窗口，请重试");
+    }
+   });
+  }catch(RuntimeException ignored){finishScreen(id,null,"截屏不可用，请检查豆豆语音的无障碍服务");}
+ }
  boolean localRecordingStarted(int id){
   if(!localRecording||id!=localRecordId||!Setup.prefs(this).getBoolean("bubble",true))return false;
   localRecordingReady=true;return true;
@@ -217,7 +275,7 @@ public final class Bubble extends AccessibilityService {
   localRecording=false;localRecordingReady=false;schedule();
  }
  void beginLocalRecording(boolean fromTouch){
-  if(localRecording||busy||dot==null||!Setup.prefs(this).getBoolean("bubble",true))return;
+  if(localRecording||busy||screenReading||ScreenTextBridge.previewing()||dot==null||!Setup.prefs(this).getBoolean("bubble",true))return;
   dot.setPressed(false);dot.setAlpha(BubbleRules.alpha(Setup.prefs(this).getInt("transparency",45)));
   if(SystemClock.uptimeMillis()<previewUntil){toast("长按 3 秒录音。试用预览不会开启麦克风。");return;}
   int window=activeWindow();
@@ -238,7 +296,7 @@ public final class Bubble extends AccessibilityService {
   }catch(RuntimeException ex){localRecordingFinished(request);toast("系统不允许打开录音卡");}
  }
  void begin(){
-  if(localRecording||busy)return;
+  if(localRecording||busy||screenReading||ScreenTextBridge.previewing())return;
   if(SystemClock.uptimeMillis()<previewUntil){toast("悬浮球显示正常。到备忘录点输入框后再录音。");return;}
   int window=activeWindow();
   AccessibilityNodeInfo n=focusedIn(window);EditorInfo e=editor();

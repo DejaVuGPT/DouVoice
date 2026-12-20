@@ -1,0 +1,4 @@
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+ android:description="@string/bubble_description"
+ android:accessibilityEventTypes="typeViewFocused|typeWindowStateChanged|typeWindowsChanged|typeViewTextSelectionChanged"
+ android:accessibilityFlags="flagRetrieveInteractiveWindows|flagInputMethodEditor" android:accessibilityFeedbackType="feedbackGeneric" android:notificationTimeout="20" android:canRetrieveWindowContent="true" android:canTakeScreenshot="true"/>

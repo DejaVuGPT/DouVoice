@@ -4,6 +4,10 @@
 
 [Download the community APK (Releases)](https://github.com/DejaVuGPT/DouVoice/releases)
 
+## Standard and Plus
+
+**0.1.38** keeps dictation, AI cleanup and local recording without an OCR library or screen capture capability. **0.1.38 Plus** adds double-tap screenshot text extraction on ARM64 devices with Android 14 or later. It bundles [Google ML Kit Text Recognition v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android) for on-device Chinese and English text extraction. ML Kit can detect text blocks, lines and positions; DouVoice uses the plain text for preview and copying, not rewriting or translation. DouVoice does not save or upload the screenshot. Google [discloses SDK usage and performance metrics](https://developers.google.com/ml-kit/terms). Cleanup waiting is no longer tied to recording length.
+
 **DouVoice is an AI-powered voice input method for Android.** Developers can dictate bug reports, test steps, and technical notes instead of typing them on a phone. It is also designed for everyday notes and chat drafts.
 
 It is designed for spoken Chinese first, with AI speech recognition. Tap the floating button, speak, and insert the result into the focused text field. It keeps your usual keyboard and never sends messages automatically. It supports recognition hints, on-device terminology corrections, and optional cloud cleanup.

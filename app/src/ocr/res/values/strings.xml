@@ -1,0 +1,1 @@
+<resources><string name="bubble_description">可选语音悬浮球。检测当前普通输入框，点击才录音；用 Android 输入接口插入草稿，不监听聊天正文、不自动发送。Android 14 起，主动双击才截取当前应用窗口，在手机上识别文字，不自动上传或保存截图。</string></resources>
