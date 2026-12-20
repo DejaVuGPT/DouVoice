@@ -391,7 +391,16 @@ public final class Bubble extends AccessibilityService {
    }catch(RuntimeException ex){canSet=false;}
    if(!canSet){release(n);n=null;sameEditor=false;}
   }
-  if(canSet){
+  InputMethod.AccessibilityInputConnection preferredConnection=null;
+  if(BubbleRules.prioritizeLongWeChatIme(originalPackage,value,sameEditor,hook!=null&&hook.session==originalSession,canSet,true)){
+   preferredConnection=hook.getCurrentInputConnection();
+  }
+  if(preferredConnection!=null){
+   // Once requested, do not try a second write even if commitText throws.
+   dispatched=true;
+   try{preferredConnection.commitText(value,1,null);sent=true;}catch(RuntimeException ignored){}
+  }
+  if(!sent&&!dispatched&&canSet){
    Bundle args=new Bundle();args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,value);
    try{sent=n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args);}
    catch(RuntimeException ex){dispatched=true;}

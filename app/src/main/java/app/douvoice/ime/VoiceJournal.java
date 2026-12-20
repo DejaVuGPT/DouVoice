@@ -43,14 +43,35 @@ final class VoiceJournal {
  }
  static synchronized void clear(Context c){prefs(c).edit().remove("events").apply();}
  static String report(Context c){
-  String version="0.1.38";
+  String version="0.1.44 Java";
   try{String name=c.getPackageManager().getPackageInfo(c.getPackageName(),0).versionName;
    if(name!=null&&!name.isEmpty())version=name;
   }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
   return report(prefs(c).getString("events",""),version);
  }
+ static String polishSummary(String events){
+  int applied=0,unchanged=0,fallback=0,skipped=0,interrupted=0;
+  java.util.HashSet<String> seen=new java.util.HashSet<>();
+  for(String row:events.split("\n")){
+   String[] v=row.split("\t",-1);
+   if(v.length<6||!"POLISH".equals(v[3])||!seen.add(v[1]))continue;
+   switch(v[4]){
+    case "POLISH_APPLIED":applied++;break;
+    case "POLISH_UNCHANGED":unchanged++;break;
+    case "POLISH_OFF":case "SHORT_REPLY":case "POLISH_SETTINGS":skipped++;break;
+    case "CANCELLED":case "INTERRUPTED":case "TARGET_CHANGED":interrupted++;break;
+    case "TIMEOUT":case "NETWORK":case "RESPONSE":case "AUTH":case "NOT_FOUND":case "LIMIT":case "HTTP":
+    case "EMPTY_RESPONSE":case "GUARDED_NUMBER":case "POLISH_INCOMPLETE":fallback++;break;
+    default:break;
+   }
+  }
+  int attempted=applied+unchanged+fallback;
+  if(attempted+skipped+interrupted==0)return "最近记录暂无润色结果。";
+  return "最近保留记录：AI 润色完成 "+applied+"，AI 检查无须修改 "+unchanged+"，AI 异常回退 "+fallback+
+   "（"+fallback+"/"+attempted+" 次已结束的 AI 润色）；未走 AI "+skipped+"，中止或切换目标 "+interrupted+"。";
+ }
  static String report(String events,String version){
-  StringBuilder b=new StringBuilder("豆豆语音诊断 / ").append(version).append("\n仅设备内记录；不含音频、转写文字、密钥或输入应用。\n\n时间（手机当地时间） | 任务 | 入口 | 阶段 | 状态 | 代码 | 耗时\n");
+  StringBuilder b=new StringBuilder("豆豆语音诊断 / ").append(version).append("\n仅设备内记录；不含音频、转写文字、密钥或输入应用。\n").append(polishSummary(events)).append("\n\n时间（手机当地时间） | 任务 | 入口 | 阶段 | 状态 | 代码 | 耗时\n");
   if(events.isEmpty())return b.append("暂无诊断记录。").toString();
   SimpleDateFormat f=new SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.ROOT);
   for(String row:events.split("\n")){

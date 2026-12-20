@@ -16,9 +16,10 @@ final class SpeechClean {
  private static final Pattern QUOTED=Pattern.compile("[“”‘’「」『』\"\\x60]|逐字|原样|照着念|重复[一两三四五0-9]次");
  // Only remove isolated inner stalling sounds; keep a leading affirmative "嗯" and expressive interjections.
  private static final Pattern INNER_FILLER=Pattern.compile("(?<=[，,；;])\\s*(?:嗯|呃|那个|就是说)(?:[、 ]*(?:嗯|呃))*[，,]+");
+ private static final Pattern STALLED_LEAD=Pattern.compile("^那个(?=我我|你你|我们我们)");
  private static final Pattern FALSE_LEAD=Pattern.compile("^(?:呃[，, ]+|(?:那个|就是说)[，, ]+)(?=我|你|请|麻烦|帮我|我们)");
  private static final Pattern SAME_CLAUSE=Pattern.compile("(^|[，,。！？；;])([\\p{IsHan}]{5,26})(?:[，,]\\2)+(?=[，,。！？；;]|$)");
- private static final Pattern EMPHASIS=Pattern.compile("很|太|特别|一定|千万|必须|绝对|真的|别|不");
+ private static final Pattern EMPHASIS=Pattern.compile("很|太|特别|一定|千万|必须|绝对|真的|记住|拜托|求你|再说一遍|重复|别|不");
  private static final Pattern TOPIC=Pattern.compile("([，,；;])\\s*(?=(?:另外|还有一件事|最后一件事|第二点|第三点)(?=[，,：:]|[我要是这那]))");
  static String fallback(String raw){
   String text=clean(raw);
@@ -39,7 +40,7 @@ final class SpeechClean {
  }
  static String clean(String raw){
   if(raw.length()>12000||QUOTED.matcher(raw).find())return raw;
-  String out=raw;
+  String out=STALLED_LEAD.matcher(raw).replaceFirst("");
   for(int i=0;i<2;i++){
    String prev=out;
    out=HESITATION.matcher(out).replaceAll("$1");

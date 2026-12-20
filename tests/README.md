@@ -1,8 +1,8 @@
 # 构建与验证
 
-用 Android Studio 打开源码根目录，JDK 17、Android SDK 35、Gradle 8.11.1，运行 `gradle :app:assembleDebug` 可生成调试 APK。调试签名不能覆盖社区发布签名版；随附的社区 APK 与既有 0.1.27 社区版同签名。源码中不包含签名密钥或任何用户配置。
+用 Android Studio 打开源码根目录，JDK 17、Android SDK 35、Gradle 8.11.1，运行 `gradle :app:assembleDebug` 可生成调试 APK。调试签名不能覆盖社区发布签名版；随附的社区 APK 与已发布的 0.1.38 社区版同签名。源码中不包含签名密钥或任何用户配置。
 
-`tests/*Smoke.java` 是独立 JVM 回归：先用 Android SDK 的 aapt2 生成 R.java，再用 javac 编译应用和测试类。类路径需要 Android SDK 35 的 android.jar、OkHttp 3.14.9、Okio 1.17.5 及供本地 JVM 用的 JSON-java 20240303；顺序优先放 JSON-java，再放 Android SDK。逐个运行 `app.douvoice.ime.<文件名去掉 .java>`。接口测试使用模拟传输，不需要 API Key，也不访问服务商。
+`tests/*Smoke.java` 是独立 JVM 回归：先用 Gradle 构建对应变体，再用 JDK 17 的 javac 编译 JVM 测试源码。类路径使用该变体的已编译 App classes、R.jar、Android SDK 35、OkHttp 3.14.9、Okio 1.17.5 和 JSON-java 20240303；为 JVM 测试，请将 JSON-java 放在 Android SDK 之前。Kotlin 版本还需把该变体的 Kotlin classes 和 Kotlin 标准库 2.1.21 加入类路径。逐个运行 `app.douvoice.ime.<文件名去掉 .java>`。接口测试使用模拟传输，不需要 API Key，也不访问服务商。
 
 ## 手机复验
 

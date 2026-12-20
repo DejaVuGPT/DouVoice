@@ -45,7 +45,10 @@ final class ModelSpeed {
   return run(()->Net.transcribe(url,key,model,pcm));
  }
  static long polish(String url,String key,String model)throws Exception{
-  return run(()->Net.probePolish(url,key,model,POLISH_SAMPLE));
+  return polish(url,key,model,PolishReasoning.DEFAULT);
+ }
+ static long polish(String url,String key,String model,String effort)throws Exception{
+  return run(()->Net.probePolish(url,key,model,POLISH_SAMPLE,effort));
  }
  static String failure(Exception e,boolean audio){
   if(e instanceof Empty)return "服务未返回有效文字";

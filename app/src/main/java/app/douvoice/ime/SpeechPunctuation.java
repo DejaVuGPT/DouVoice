@@ -18,7 +18,14 @@ final class SpeechPunctuation {
   if(value.endsWith("…")||value.endsWith("...")||value.endsWith("。。")||value.matches("(?s).*[！？!?，,；;：:“”「」『』\"]$"))return text;
   String core=withoutDot(value);
   if(core.isEmpty())return text;
-  if(INNER_STOP.matcher(core).find()||core.indexOf('\n')>=0)
+  // A newline is layout, not proof that a final label or list item is a sentence.
+  int lineBreak=value.lastIndexOf('\n');
+  if(lineBreak>=0){
+   int start=lineBreak+1;
+   while(start<value.length()&&(value.charAt(start)==' '||value.charAt(start)=='\t'))start++;
+   return value.substring(0,start)+forInput(value.substring(start),search);
+  }
+  if(INNER_STOP.matcher(core).find())
    return core.equals(value)?value+(hasHan(value)?"。":"."):text;
   if(search)return core;
   boolean sentence=SUBJECT.matcher(core).find()||INSTRUCTION.matcher(core).find()||ENGLISH.matcher(core).find()||PROSE.matcher(core).find();

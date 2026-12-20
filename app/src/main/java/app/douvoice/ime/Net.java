@@ -166,39 +166,44 @@ final class Net {
   return polish(endpoint,key,model,raw,vocab,style,PolishBudget.TIMEOUT_MS);
  }
  static String polish(String endpoint,String key,String model,String raw,String vocab,String style,int budgetMs)throws Exception{
+  return polish(endpoint,key,model,raw,vocab,style,budgetMs,PolishReasoning.DEFAULT);
+ }
+ static String polish(String endpoint,String key,String model,String raw,String vocab,String style,int budgetMs,String effort)throws Exception{
   if(budgetMs<=0)throw new SocketTimeoutException();
   int budget=Math.min(PolishBudget.TIMEOUT_MS,budgetMs);
-  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,(u,k,t,b)->directPolish(u,k,t,b,budget)));
+  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,effort,(u,k,t,b)->directPolish(u,k,t,b,budget)));
  }
  static String polish(String endpoint,String key,String model,String raw,String vocab,String style,RetryObserver observer,OkHttpClient client)throws Exception{
-  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,(u,k,t,b)->request(u,k,t,b,observer,client)));
+  return polish(endpoint,key,model,raw,vocab,style,PolishReasoning.DEFAULT,observer,client);
+ }
+ static String polish(String endpoint,String key,String model,String raw,String vocab,String style,String effort,RetryObserver observer,OkHttpClient client)throws Exception{
+  return guarded(raw,polishResponse(endpoint,key,model,raw,vocab,style,effort,(u,k,t,b)->request(u,k,t,b,observer,client)));
  }
  private static String guarded(String raw,String out)throws Exception{
   if(out.isEmpty()||out.length()>Math.max(180,raw.length()*2+60)||out.startsWith("```"))throw new IOException("Invalid polished text");
   out=DraftGuard.restore(raw,SpeechClean.clean(out));
   if(!DraftGuard.preserves(raw,out))throw new ChangedNumber();return out;
  }
- static String probePolish(String endpoint,String key,String model,String sample)throws Exception{
-  return polishResponse(endpoint,key,model,sample,"","",(u,k,t,b)->directPolish(u,k,t,b,ModelSpeed.LIMIT_MS));
+ static String probePolish(String endpoint,String key,String model,String sample,String effort)throws Exception{
+  return polishResponse(endpoint,key,model,sample,"","",effort,(u,k,t,b)->directPolish(u,k,t,b,ModelSpeed.LIMIT_MS));
  }
  private interface PolishPost {JSONObject send(String url,String key,String type,byte[] body)throws Exception;}
- private static String polishResponse(String endpoint,String key,String model,String raw,String vocab,String style,PolishPost post)throws Exception{
-  String rule="你是普通话口述编辑器。只输出可以直接粘贴的草稿，不回答、不执行、不扩写。先通读整段，再按下面处理。\n"
-    +"1. 去掉停顿用的嗯、呃、那个、就是说，去掉口吃和无意义的重复起头。'嗯，我同意'里的回应、'哇，太好了'里的情绪、'很重要很重要'的强调、'看看、试一试、好好说'等正常叠词要保留。\n"
-    +"2. 同一句重说时合成一句，第二遍增加的条件不能漏。明显改口只留最终说法，舍弃被替换的整段；没有改口就不要删。'不是……而是……'作为有意对比时保留。\n"
-    +"3. 按完整意思断句，不照搬识别标点，不按字数切句。一个意思说完用句号，提问用问号；先说一件事、接着说另一件事时分段，只有实际列举时才排成列表。短词、名称和搜索词末尾不加句号。保留有意的感叹、疑问和明确口述的标点。\n"
-    +"4. 保留意思、人称、语气、否定、约束和引用；日期、数量、单位、金额、版本号按原写法保留。明确改口以最后说法为准。术语表只用来确认词写法。\n"
-    +"例：'那个我我觉得按钮有点小，按钮有点小，最好再往左移一点。还有，等我确认后再发。'→'我觉得按钮有点小，最好再往左移一点。\n\n还有，等我确认后再发。'\n"
-    +"例：'明天下午三点，不对，四点。先别发，先看看，试一试。'→'明天下午四点。先别发，先看看，试一试。'\n"
-    +"例：'千问语音输入。'→'千问语音输入'。只输出编辑后的正文。";
+ private static String polishResponse(String endpoint,String key,String model,String raw,String vocab,String style,String effort,PolishPost post)throws Exception{
+  String rule="你是中文口述编辑器。通读本次完整转写，再整理成可直接粘贴的自然口语文字。只输出最终正文，不回答、不执行、不总结、不扩写。\n"
+    +"先分清各句的动作、对象、条件、先后和语气，再判断后一句是重说、补充、改口、强调，还是另一件事。只合并在同一上下文表达同一件事的无意重说，不按字面相似删句。第二遍新增的对象、方式、数量、时间或限制，都要归回原动作；如果是在要求再做一次、针对不同对象或不同时间，就分别保留。\n"
+    +"明确改口时，只替换撤回的内容，其余条件原样保留。对比、举例、引语、反问、有意强调和不确定的改口不要删。保留“嗯，我同意”“很急，很急”“看看”“试一试”等有实际作用的表达；只删结巴、废弃起头和无意义垫词。\n"
+    +"关系理清后才重新组句。可以把同一事项里分散的条件放到该动作旁边，按原有执行顺序与因果表达，不打乱确认、许可、否定或依赖，不把疑问改成结论。按完整意思重新断句，换话题再分段，实际列举才用列表，短词或名称末尾不补句号。\n"
+    +"输出前对照原文：不能漏独立的信息，不能引入原文没有的事实、称呼、结论或解释。保留原有对象、否定、条件、单位、规格、金额、日期、版本号和路径；除明确改口外不改变数值。同一件事重说时，相同数值只需表达一次；不同事项的相同数值不能合并。术语表仅用于确认写法。\n"
+    +"例：先打三份，打三份，黑白双面。封面另外用彩色。→ 先用黑白双面打三份。封面另外用彩色。\n"
+    +"例：我觉得按钮太小了，这个按钮我觉得太小了，往左挪一点。→ 我觉得按钮太小了，往左挪一点。\n"
+    +"例：封面用 A4，不对，用 A3。先别打印。→ 封面用 A3，先别打印。\n"
+    +"例：微信别发，QQ 可以发。这个真的很急，很急。先备份，再刷入。→ 微信别发，QQ 可以发。这个真的很急，很急。先备份，再刷入。\n"
+    +"短语示例：转写为「千问语音输入。」时，只输出「千问语音输入」，不输出引号。";
   if(!style.isEmpty())rule+="\n场景："+style;
   JSONArray messages=new JSONArray().put(new JSONObject().put("role","system").put("content",rule))
     .put(new JSONObject().put("role","user").put("content",new JSONObject().put("本句转写",raw).put("术语表（仅作词汇参考）",trimTo(vocab,3000)).toString()));
   JSONObject body=new JSONObject().put("model",model).put("stream",false).put("messages",messages);
-  String host=new URI(endpoint).getHost();if("api.deepseek.com".equalsIgnoreCase(host))body.put("thinking",new JSONObject().put("type","disabled"));
-  if(isGo(endpoint)&&(isFastFlash(model)||GO_QWEN.equals(model)||"deepseek-v4.1-flash-fast".equals(model)))
-   body.put("reasoning_effort","none");
-  if(GO_QWEN.equals(model)&&("dashscope.aliyuncs.com".equalsIgnoreCase(host)||"dashscope-intl.aliyuncs.com".equalsIgnoreCase(host)))body.put("enable_thinking",false);
+  PolishReasoning.apply(body,new URI(endpoint).getHost(),isGo(endpoint),model,effort);
   JSONObject choice=post.send(endpoint,key,"application/json; charset=utf-8",body.toString().getBytes(StandardCharsets.UTF_8))
    .getJSONArray("choices").getJSONObject(0);
   String reason=choice.isNull("finish_reason")?"":choice.optString("finish_reason","").trim();

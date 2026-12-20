@@ -4,7 +4,7 @@ public final class DraftGuardSmoke {
  static void no(String a,String b){if(DraftGuard.preserves(a,b))throw new AssertionError(a+" / "+b);}
  public static void main(String[] args){
   yes("2026，不对，是 2027 年，先别发，试一试。","2027年，先别发，试一试。");
-  yes("不是0.5.63，而是0.5.64，先别部署","用 0.5.64，先别部署。");
+  yes("不是0.5.63，而是0.5.64，先别部署","不是 0.5.63，而是 0.5.64。先别部署。");
   yes("v0.1.3，25％","0.1.3，25%");
   yes("呃，需要三份，那个，金额38块钱","三份，金额38元。");
   yes("先别发，先看看","先看看，不要发。");

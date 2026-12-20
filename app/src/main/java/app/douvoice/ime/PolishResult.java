@@ -15,19 +15,25 @@ final class PolishResult {
   if(!enabled)return new PolishResult(raw,"润色未开启 · 转写原文",VoiceJournal.Reason.POLISH_OFF,0);
   String local=SpeechClean.clean(raw);
   if(local.isEmpty())local=raw;
-  String fallback=SpeechClean.fallback(raw);
   if(SpeechClean.ready(local,vocabulary))return new PolishResult(local,"本地整理完成 · 常用短句",VoiceJournal.Reason.SHORT_REPLY,0);
-  if(!configured)return new PolishResult(fallback,"本地整理完成 · AI 配置不完整",VoiceJournal.Reason.POLISH_SETTINGS,0);
+  if(!configured)return new PolishResult(local,"本地整理完成 · AI 配置不完整",VoiceJournal.Reason.POLISH_SETTINGS,0);
   try{
    String result=edit.edit(local);
-   if(result==null||result.trim().isEmpty())return new PolishResult(fallback,"AI 异常回退 · 润色返回空白",VoiceJournal.Reason.EMPTY_RESPONSE,0);
+   if(result==null||result.trim().isEmpty())return new PolishResult(local,"AI 异常回退 · 润色返回空白",VoiceJournal.Reason.EMPTY_RESPONSE,0);
+   result=PolishRepair.introducedDuplicates(local,result);
    if(!DraftGuard.preserves(local,result))throw new Net.ChangedNumber();
-   return new PolishResult(result.equals(local)?fallback:result,result.equals(local)?"AI 检查无须修改":"AI 润色完成",result.equals(local)?VoiceJournal.Reason.POLISH_UNCHANGED:VoiceJournal.Reason.POLISH_APPLIED,0);
-  }catch(Net.IncompletePolish e){return new PolishResult(raw,"AI 异常回退 · 润色返回不完整 · 转写原文",VoiceJournal.Reason.POLISH_INCOMPLETE,0);}
+   return new PolishResult(result,result.equals(local)?"AI 检查无须修改":"AI 润色完成",result.equals(local)?VoiceJournal.Reason.POLISH_UNCHANGED:VoiceJournal.Reason.POLISH_APPLIED,0);
+  }catch(Net.IncompletePolish e){return recovery(raw,"润色返回不完整",VoiceJournal.Reason.POLISH_INCOMPLETE);}
   catch(SocketTimeoutException e){return timeout(raw);}
-  catch(Exception e){return new PolishResult(fallback,"AI 异常回退 · "+reason(e),e instanceof Net.ChangedNumber?VoiceJournal.Reason.GUARDED_NUMBER:VoiceJournal.from(e),VoiceJournal.code(e));}
+  catch(Exception e){return new PolishResult(local,"AI 异常回退 · "+reason(e),e instanceof Net.ChangedNumber?VoiceJournal.Reason.GUARDED_NUMBER:VoiceJournal.from(e),VoiceJournal.code(e));}
  }
- static PolishResult timeout(String raw){return new PolishResult(raw,"AI 异常回退 · 润色超时 · 转写原文");}
+ static PolishResult timeout(String raw){return recovery(raw,"润色超时",VoiceJournal.Reason.TIMEOUT);}
+ private static PolishResult recovery(String raw,String cause,VoiceJournal.Reason why){
+  // No partial model text, or speculative deletion of full repeated source clauses.
+  String local=SpeechClean.clean(raw);
+  if(local.isEmpty()||!DraftGuard.preserves(raw,local))local=raw;
+  return new PolishResult(local,"AI 异常回退 · "+cause+" · "+(raw.equals(local)?"转写原文":"保守本地整理"),why,0);
+ }
  static String reason(Exception e){
   if(e instanceof Net.ChangedNumber)return "数字或否定词校验未通过";
   if(e instanceof Net.HttpError){

@@ -38,8 +38,9 @@ public final class BubbleCapture extends Activity {
   String url=prefs.getString("url",Setup.DS),key=prefs.getString("key",""),model=prefs.getString("model","");
   configured=Net.valid(url)&&!key.trim().isEmpty()&&!model.trim().isEmpty();
   String style=getIntent().getStringExtra("style");
+  String effort=PolishReasoning.saved(prefs.getString(PolishReasoning.PREF,"{}"),url,model);
   if(enabled&&configured)plan=new PolishPlan(t->Net.polish(
-   url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style,PolishBudget.remaining(polishUntil,RunTiming.now())));
+   url,key,model,t,FamiliarTerms.suggest(t,vocab),style==null?"":style,PolishBudget.remaining(polishUntil,RunTiming.now()),effort));
  }
 
 
@@ -85,7 +86,7 @@ public final class BubbleCapture extends Activity {
   int width=getResources().getDisplayMetrics().widthPixels;
   int x=getIntent().getIntExtra("x",dp(10));
   boolean right=x+getIntent().getIntExtra("bubbleSize",dp(54))/2>width/2;
-  int span=Math.min(dp(246),width-dp(12));
+  int span=Math.max(1,Math.min(dp(246),width-dp(12)));
   WindowManager.LayoutParams p=w.getAttributes();
   p.x=Math.max(0,Math.min(width-span,x-(right?span-dp(54):0)));
   p.y=Math.max(0,getIntent().getIntExtra("y",dp(100)));
@@ -101,6 +102,12 @@ public final class BubbleCapture extends Activity {
   cancel.setOnClickListener(v->{note(step,CANCELLED,0);timing.finish(CANCELLED);closed=true;recording=false;finish();});
   LinearLayout center=new LinearLayout(this);center.setOrientation(LinearLayout.VERTICAL);
   center.setGravity(Gravity.CENTER_VERTICAL);center.setPadding(dp(7),0,dp(7),0);
+  View grip=new View(this);GradientDrawable gripInk=new GradientDrawable();
+  gripInk.setColor(0x669EE5D2);gripInk.setCornerRadius(dp(2));grip.setBackground(gripInk);
+  LinearLayout.LayoutParams gripSize=new LinearLayout.LayoutParams(dp(24),dp(3));
+  gripSize.gravity=Gravity.CENTER_HORIZONTAL;center.addView(grip,gripSize);
+  center.setOnTouchListener(new CardDrag(w,span,dp(54)));
+  center.setContentDescription("按住卡片中间可移动录音卡");
   stage=new TextView(this);stage.setTextColor(Color.WHITE);stage.setTextSize(14);stage.setSingleLine(true);
   stage.setText("准备中");stage.setGravity(Gravity.CENTER);
   center.addView(stage,new LinearLayout.LayoutParams(-1,dp(26)));
@@ -110,8 +117,42 @@ public final class BubbleCapture extends Activity {
   center.addView(line,new LinearLayout.LayoutParams(-1,dp(8)));
   controls.addView(right?cancel:stop);controls.addView(center,new LinearLayout.LayoutParams(0,-1,1));controls.addView(right?stop:cancel);
   setContentView(controls);w.setLayout(span,dp(54));setFinishOnTouchOutside(false);
+  if(android.animation.ValueAnimator.areAnimatorsEnabled()){
+   controls.setAlpha(.35f);controls.setTranslationX(dp(right?10:-10));
+   controls.animate().alpha(1f).translationX(0f).setDuration(145L)
+    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+  }
   prefs=Setup.prefs(this);setupEditor();
   h.postDelayed(()->{if(!closed&&!processing&&recording)endRecording();},60000);
+ }
+ final class CardDrag implements View.OnTouchListener {
+  final Window card;final int width,height,slop;
+  float x,y;int baseX,baseY;boolean moving;
+  CardDrag(Window card,int width,int height){
+   this.card=card;this.width=width;this.height=height;
+   slop=android.view.ViewConfiguration.get(BubbleCapture.this).getScaledTouchSlop();
+  }
+  @Override public boolean onTouch(View source,android.view.MotionEvent e){
+   if(closed||failed||isFinishing())return false;
+   WindowManager.LayoutParams p=card.getAttributes();
+   switch(e.getActionMasked()){
+    case android.view.MotionEvent.ACTION_DOWN:
+     x=e.getRawX();y=e.getRawY();baseX=p.x;baseY=p.y;moving=false;return true;
+    case android.view.MotionEvent.ACTION_MOVE:
+     if(e.getPointerCount()!=1)return true;
+     float dx=e.getRawX()-x,dy=e.getRawY()-y;
+     moving=moving||Math.hypot(dx,dy)>slop;
+     if(!moving)return true;
+     android.util.DisplayMetrics d=getResources().getDisplayMetrics();
+     p.x=CardBounds.move(baseX,dx,d.widthPixels,width,dp(5));
+     p.y=CardBounds.move(baseY,dy,d.heightPixels,height,dp(10));
+     card.setAttributes(p);
+     return true;
+    case android.view.MotionEvent.ACTION_UP:case android.view.MotionEvent.ACTION_CANCEL:
+     moving=false;return true;
+    default:return true;
+   }
+  }
  }
  Button action(String symbol,String description,int color){
   Button b=new Button(this);b.setText(symbol);b.setTextSize(23);b.setTextColor(Color.WHITE);
@@ -167,11 +208,7 @@ public final class BubbleCapture extends Activity {
    if(min<=0)throw new IOException();audio=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,16000,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,6400));
    if(closed)return; audio.startRecording();if(audio.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IOException();
    h.post(this::listening);
-   AudioSession session=new AudioSession(prefs,stable->{
-    if(plan!=null&&recording&&!stopping&&!closed&&stable.length()>=16&&stable.length()<=600){
-     plan.preview(TermCorrections.apply(stable,corrections));
-    }
-   });
+   AudioSession session=new AudioSession(prefs);
    session.retryObserver=ms->timing.retry(true,ms);
    pending=session;
    if(closed){session.close();return;}
@@ -248,7 +285,7 @@ public final class BubbleCapture extends Activity {
   if(plan!=null)plan.close();
   timing.stage(POLISH,result.why,result.code,timing.polish);
   PolishResult.publish(result.status);Setup.statusChanged();
-  Toast.makeText(this,result.status,Toast.LENGTH_SHORT).show();
+
   Bubble bubble=Bubble.instance;
   if(bubble!=null&&bubble.matches(token)){if(enabled)FamiliarTerms.learn(result.text);delivered=true;pendingDelivery=SpeechPunctuation.forInput(result.text,getIntent().getBooleanExtra("search",false));}
   if(!delivered)timing.finish(TARGET_CHANGED);

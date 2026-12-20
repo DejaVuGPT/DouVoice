@@ -1,6 +1,6 @@
 # 第三方依赖与项目参考
 
-源码树不提交第三方二进制或模型权重。Plus APK 在构建时通过 Google Maven 集成随包版 [Google ML Kit Text Recognition v2（中文）](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)，依赖坐标为 `com.google.mlkit:text-recognition-chinese:16.0.1`。该依赖和模型适用 [Google ML Kit 条款与隐私说明](https://developers.google.com/ml-kit/terms)，不属于 DouVoice 源码的许可证范围。标准版不包含 Google ML Kit。
+本仓库不打包下列第三方依赖的二进制，也不包含相关服务的模型权重。
 
 | 用途 | 项目 | 许可证 |
 | --- | --- | --- |

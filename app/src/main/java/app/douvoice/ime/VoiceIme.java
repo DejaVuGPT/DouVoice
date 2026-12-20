@@ -143,9 +143,10 @@ public final class VoiceIme extends InputMethodService {
   state=PROCESS;render("AI 润色中…");
   long startedAt=android.os.SystemClock.elapsedRealtime();
   int budget=PolishBudget.TIMEOUT_MS;long deadline=PolishBudget.deadline(startedAt);
+  String effort=PolishReasoning.saved(p.getString(PolishReasoning.PREF,"{}"),url,model);
   main.postDelayed(()->finishPolish(job,PolishResult.timeout(transcript).timed(startedAt)),budget);
   polishRequest=worker.submit(()->{if(job!=seq)return;
-   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab,"",PolishBudget.remaining(deadline,RunTiming.now())));
+   PolishResult result=PolishResult.finish(transcript,true,true,vocab,t->Net.polish(url,key,model,t,vocab,"",PolishBudget.remaining(deadline,RunTiming.now()),effort));
    main.post(()->finishPolish(job,result.timed(startedAt)));
   });
  }
@@ -155,9 +156,9 @@ public final class VoiceIme extends InputMethodService {
   PolishResult.publish(result.status);Setup.statusChanged();
   EditorInfo e=getCurrentInputEditorInfo();
   boolean search=e!=null&&(e.imeOptions&EditorInfo.IME_MASK_ACTION)==EditorInfo.IME_ACTION_SEARCH;
-  commit(job,SpeechPunctuation.forInput(result.text,search),result.status);
+  commit(job,SpeechPunctuation.forInput(result.text,search));
  }
- void commit(int job,String value,String label){
+ void commit(int job,String value){
   if(!active(job))return;
   timing.insert=RunTiming.now();
   InputConnection current=getCurrentInputConnection();boolean same=allowed()&&current==target;
@@ -168,6 +169,6 @@ public final class VoiceIme extends InputMethodService {
   VoiceJournal.Reason outcome=ok?WRITE_REQUESTED:INPUT_REJECTED;
   timing.stage(INSERT,outcome,0,timing.insert);timing.finish(outcome);
   if(!ok)BubbleCapture.stash(value);
-  render(ok?label:"应用未接收文字，可在豆豆语音复制草稿");
+  render(ok?"":"应用未接收文字，可在豆豆语音复制草稿");
  }
 }

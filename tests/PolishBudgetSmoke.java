@@ -13,6 +13,9 @@ public final class PolishBudgetSmoke {
   ok(partial.why==VoiceJournal.Reason.POLISH_INCOMPLETE&&raw.equals(partial.text));
   PolishResult slow=PolishResult.finish(raw,true,true,"",t->{throw new SocketTimeoutException();});
   ok(slow.why==VoiceJournal.Reason.TIMEOUT&&raw.equals(slow.text));
-  System.out.println("PASS standalone 120 second polish deadline, independent of recording, and full raw fallback for incomplete or timed-out polish");
+  String emphasis="请明天带电脑，请明天带电脑。";
+  ok(PolishResult.finish(emphasis,true,true,"",t->{throw new Net.HttpError(429);}).text.equals(emphasis));
+  ok(PolishResult.finish(emphasis,true,false,"",t->{throw new AssertionError();}).text.equals(emphasis));
+  System.out.println("PASS standalone 120 second polish deadline, independent of recording, and complete safe fallback for incomplete or timed-out polish");
  }
 }

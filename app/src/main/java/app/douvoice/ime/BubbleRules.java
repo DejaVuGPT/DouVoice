@@ -52,6 +52,10 @@ final class BubbleRules {
  static boolean retryAtFocusedEditor(boolean foreground,boolean textEditor,boolean commit,boolean safeSet){
   return foreground&&((textEditor&&commit)||safeSet);
  }
+ // Use the normal editor callback for a long WeChat draft only when both existing write routes were safe.
+ static boolean prioritizeLongWeChatIme(String pkg,String value,boolean sameEditor,boolean sameSession,boolean safeSet,boolean hasConnection){
+  return "com.tencent.mm".equals(pkg)&&sameEditor&&sameSession&&safeSet&&hasConnection&&value.codePointCount(0,value.length())>=80;
+ }
  static boolean directEntry(boolean eligible,boolean unchanged,boolean focused,boolean samePackage){
   return eligible&&unchanged&&focused&&samePackage;
  }

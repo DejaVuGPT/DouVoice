@@ -318,6 +318,7 @@ public final class Setup extends Activity {
   final EditText secret;
   final TextView hint;
   SpeedControl speed;
+  Runnable afterRender;
   int generation;
   Picker(SharedPreferences p){
    catalog=new ModelCatalog(p.getString("polishProfiles","[]"),p.getString("url",OC),p.getString("model",""),p.getString("key",""));
@@ -348,6 +349,7 @@ public final class Setup extends Activity {
    secret.setText(a.key);
    models.setText(a.model.isEmpty()?"选择模型":"模型    "+a.model);
    hint.setText(a.key.isEmpty()?"填入该接口的 Key，再选择模型。":"切换模型会沿用此接口的 Key。");
+   if(afterRender!=null)afterRender.run();
   }
   void pickProvider(){
    remember();
@@ -488,14 +490,39 @@ public final class Setup extends Activity {
   label("打开开关可测试润色模型，测试不会保存设置。",12,false);
   LinearLayout polishGroup=vertical();box.addView(polishGroup);box=polishGroup;
   Picker picker=new Picker(p);
+  String[] prefsByModel={p.getString(PolishReasoning.PREF,"{}")};
+  Button reasoning=button("",()->{});
+  label("仅显示已确认的模型原生档位。按模型保存，点「确认」后应用到听写。",12,false);
   label("测速只发送内置测试文字，不发送草稿或词表，服务商可能计费。",12,false);
   SpeedControl polishSpeed=new SpeedControl("测试润色模型速度",()->{});
   picker.speed=polishSpeed;
+  Runnable renderReasoning=()->{
+   ModelCatalog.Profile a=picker.catalog.active;
+   java.util.List<String> options=PolishReasoning.options(a.url,a.model);
+   String chosen=PolishReasoning.saved(prefsByModel[0],a.url,a.model);
+   reasoning.setEnabled(options.size()>1);
+   reasoning.setText("润色推理    "+PolishReasoning.label(chosen));
+  };
+  reasoning.setOnClickListener(v->{
+   ModelCatalog.Profile a=picker.catalog.active;
+   String model=a.model,url=a.url;
+   java.util.List<String> options=PolishReasoning.options(url,model);
+   String[] labels=new String[options.size()];
+   for(int idx=0;idx<options.size();idx++)labels[idx]=PolishReasoning.label(options.get(idx));
+   String selected=PolishReasoning.saved(prefsByModel[0],url,model);
+   new AlertDialog.Builder(Setup.this).setTitle("模型原生推理档位")
+    .setSingleChoiceItems(labels,options.indexOf(selected),(dlg,idx)->{
+     prefsByModel[0]=PolishReasoning.save(prefsByModel[0],url,model,options.get(idx));
+     dlg.dismiss();polishSpeed.reset();renderReasoning.run();
+    }).setNegativeButton("取消",null).show();
+  });
+  picker.afterRender=renderReasoning;renderReasoning.run();
   clearSpeedOnEdit(picker.secret,polishSpeed);
   polishSpeed.start.setOnClickListener(v->{
    String url=picker.catalog.active.url,model=picker.catalog.active.model,key=val(picker.secret);
    if(!ModelSpeed.validPolish(url,key,model)){polishSpeed.show("请输入有效的润色 Key，并选择模型。");return;}
-   polishSpeed.run(model,false,()->ModelSpeed.polish(url,key,model));
+   String effort=PolishReasoning.saved(prefsByModel[0],url,model);
+   polishSpeed.run(model+" · "+PolishReasoning.label(effort),false,()->ModelSpeed.polish(url,key,model,effort));
   });
   label("完整句子可提前润色，取消无法撤回已发送的文字。",12,false);
   polishGroup.setVisibility(clean.isChecked()?0:8);
@@ -552,7 +579,7 @@ public final class Setup extends Activity {
    if(cloud.isChecked()&&!Echo.valid(val(asr),val(am),val(ak))){details.setVisibility(0);toast("请检查语音转写配置");return;}
    if(changedHost(p.getString("asr",WH),val(asr),p.getString("ak",""),val(ak))){details.setVisibility(0);toast("转写域名已变化，请更换对应的 Key");return;}
    p.edit().putBoolean("cloud",cloud.isChecked()).putBoolean("clean",clean.isChecked()).putString("asr",val(asr)).putString("am",val(am)).putString("ak",val(ak))
-    .putString("polishProfiles",picker.catalog.save()).putString("url",a.url).putString("model",a.model).putString("key",a.key).putString("vocab",val(vocab)).apply();
+    .putString("polishProfiles",picker.catalog.save()).putString(PolishReasoning.PREF,prefsByModel[0]).putString("url",a.url).putString("model",a.model).putString("key",a.key).putString("vocab",val(vocab)).apply();
    finish();
   });
   confirm.setText("确认");
