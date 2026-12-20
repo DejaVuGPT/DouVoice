@@ -6,6 +6,10 @@ final class BubbleRules {
   int covered=Math.min(right,width)-Math.max(0,left);
   return covered>=width*3/4?top:height;
  }
+ // Only extend the wait for a missing window or our own recording card.
+ static boolean waitForWindow(int original,int active,boolean ownCard,int attempt){
+  return original>=0&&active!=original&&(active<0||ownCard)&&attempt<30;
+ }
  static int threshold(int mode,int slop){return mode==0?Math.max(1,slop*2/3):mode==2?slop*2:slop;}
  static float alpha(int level){return (100-clamp(level,0,80))/100f;}
  static int position(float fraction,int width,int size,int margin){return margin+Math.round(Math.max(0,Math.min(1,fraction))*Math.max(0,width-size-2*margin));}

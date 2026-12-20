@@ -11,7 +11,7 @@ final class VoiceJournal {
   CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
   ASR_OFFLINE_ERROR, ASR_FAILED, EMPTY_TRANSCRIPT, TIMEOUT, NETWORK, RECONNECTING, RETRY_EXPIRED,
   POLISH_OFF, SHORT_REPLY, POLISH_SETTINGS, POLISH_UNCHANGED, EMPTY_RESPONSE, AUTH, NOT_FOUND,
-  LIMIT, HTTP, RESPONSE, GUARDED_NUMBER, CANCELLED, INTERRUPTED, TARGET_CHANGED, TARGET_UNAVAILABLE, INPUT_REJECTED, WRITE_REQUESTED, WRITE_CONFIRMED, WRITE_EMPTY
+  LIMIT, HTTP, RESPONSE, GUARDED_NUMBER, CANCELLED, INTERRUPTED, TARGET_CHANGED, TARGET_UNAVAILABLE, INPUT_REJECTED, WINDOW_PENDING, WRITE_REQUESTED, WRITE_CONFIRMED, WRITE_EMPTY
  }
  private static final AtomicLong next=new AtomicLong(System.currentTimeMillis());
  private static final int CAP=50;
@@ -38,7 +38,7 @@ final class VoiceJournal {
   return b.toString();
  }
  static synchronized void clear(Context c){prefs(c).edit().remove("events").apply();}
- static String report(Context c){return report(prefs(c).getString("events",""),"0.1.26");}
+ static String report(Context c){return report(prefs(c).getString("events",""),"0.1.27");}
  static String report(String events,String version){
   StringBuilder b=new StringBuilder("豆豆语音诊断 / ").append(version).append("\n仅设备内记录；不含音频、转写文字、密钥或输入应用。\n\n时间（手机当地时间） | 任务 | 入口 | 阶段 | 状态 | 代码\n");
   if(events.isEmpty())return b.append("暂无诊断记录。").toString();
@@ -66,7 +66,7 @@ final class VoiceJournal {
    case POLISH_UNCHANGED:return "AI 已检查，未改动";case EMPTY_RESPONSE:return "接口返回空白";case AUTH:return "接口鉴权失败";case LIMIT:return "接口限流或额度不足";
    case NOT_FOUND:return "接口地址或模型不存在";case HTTP:return "接口请求失败";case RESPONSE:return "接口处理出错";
    case GUARDED_NUMBER:return "数字或否定词校验未通过，回退本地";case CANCELLED:return "手动取消";case INTERRUPTED:return "流程中止，未填入";
-   case WRITE_CONFIRMED:return "已确认填入";case WRITE_REQUESTED:return "已请求填字，未核实";case WRITE_EMPTY:return "请求后输入框仍为空";
+   case WINDOW_PENDING:return "原窗口尚未恢复";case WRITE_CONFIRMED:return "已确认填入";case WRITE_REQUESTED:return "已请求填字，未核实";case WRITE_EMPTY:return "请求后输入框仍为空";
    case TARGET_CHANGED:return "原输入目标已变更";case TARGET_UNAVAILABLE:return "没有可用的输入框";default:return "输入框未接收";
   }
  }

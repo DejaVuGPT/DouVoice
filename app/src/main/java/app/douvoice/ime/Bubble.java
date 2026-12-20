@@ -88,6 +88,15 @@ public final class Bubble extends AccessibilityService {
   return n!=null&&BubbleRules.customTextNode(textNode(n),matchingTextEditor,n.getInputType(),VoiceIme.accepts(n.getInputType()))&&
     n.getActionList().contains(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_TEXT);
  }
+ boolean ownWindow(int id){
+  if(id<0)return false;
+  for(AccessibilityWindowInfo w:windows())if(w.getId()==id){
+   AccessibilityNodeInfo root=null;
+   try{root=w.getRoot();return getPackageName().equals(nodePackage(root));}
+   catch(RuntimeException ignored){return false;}finally{release(root);}
+  }
+  return false;
+ }
  int imeTop(int fallback){
   int width=getResources().getDisplayMetrics().widthPixels,limit=fallback;
   for(AccessibilityWindowInfo w:windows())if(w.getType()==AccessibilityWindowInfo.TYPE_INPUT_METHOD){
@@ -201,6 +210,11 @@ public final class Bubble extends AccessibilityService {
   EditorInfo e=editor();
   int foreground=activeWindow();
   boolean sameWindow=foreground>=0&&foreground==originalWindow;
+  boolean card=!sameWindow&&ownWindow(foreground);
+  if(originalPackage!=null&&BubbleRules.waitForWindow(originalWindow,foreground,card,attempt)){
+   h.postDelayed(()->insert(token,value,attempt+1,task),100);
+   return;
+  }
   AccessibilityNodeInfo n=sameWindow?focusedIn(foreground):null;
   // A global focus lookup can lag the original view after closing the recording card.
   if(n==null&&sameWindow&&origin!=null){
@@ -266,8 +280,8 @@ public final class Bubble extends AccessibilityService {
    else VoiceJournal.add(this,task,true,INSERT,WRITE_REQUESTED,0);
   }
   release(n);
-  if(!sent)VoiceJournal.add(this,task,true,INSERT,originalPackage==null?TARGET_UNAVAILABLE:dispatched||canSet?INPUT_REJECTED:TARGET_CHANGED,
-    originalPackage==null?0:!sameWindow?1:e==null?(origin==null?6:focusAccepted?7:focusRequested?8:2):!supported(e,n)?3:4);
+  if(!sent)VoiceJournal.add(this,task,true,INSERT,originalPackage==null?TARGET_UNAVAILABLE:!sameWindow&&(foreground<0||card)?WINDOW_PENDING:dispatched||canSet?INPUT_REJECTED:TARGET_CHANGED,
+    originalPackage==null?0:!sameWindow?(foreground<0?11:card?12:1):e==null?(origin==null?6:focusAccepted?7:focusRequested?8:2):!supported(e,n)?3:4);
   String pkg=originalPackage;
   cancel();schedule();
   if(!sent){

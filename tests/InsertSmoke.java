@@ -1,6 +1,9 @@
 package app.douvoice.ime;
 public final class InsertSmoke {
  public static void main(String[] args){
+  if(!BubbleRules.waitForWindow(4,-1,false,16)||!BubbleRules.waitForWindow(4,8,true,29)||
+    BubbleRules.waitForWindow(4,4,false,16)||BubbleRules.waitForWindow(4,8,false,16)||
+    BubbleRules.waitForWindow(4,-1,false,30)||BubbleRules.waitForWindow(-1,-1,false,0))throw new AssertionError();
   int[][] screens={{720,1600},{1080,2400},{1440,3200},{2400,1080},{2208,1840},{1080,1080}};
   for(int[] screen:screens){
    int w=screen[0],h=screen[1],top=h*2/3;
