@@ -135,6 +135,15 @@ public final class Setup extends Activity {
   button("语音转写与润色",()->openPanel("api"));
   button("专用词库",()->openPanel("terms"));
   permissions=button("权限管理",()->openPanel("check"));
+  card();label("推荐链接",18,true);
+  button("GrokBot　打开邀请 ↗",()->openInvitation("https://t.co/4sa9wf1W3D"));
+  button("Hark Pro　打开邀请 ↗",()->openInvitation("https://hark.com/r/U2RK3K"));
+  label("以上为邀请链接，与语音输入功能无关。",12,false);
+ }
+ void openInvitation(String url){
+  Intent link=new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(url));
+  link.addCategory(Intent.CATEGORY_BROWSABLE);
+  try{startActivity(link);}catch(ActivityNotFoundException x){toast("找不到可打开链接的浏览器");}
  }
  void header(String title){
   Button back=button("‹  返回",this::finish);back.setBackgroundColor(Color.TRANSPARENT);
