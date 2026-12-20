@@ -40,3 +40,5 @@ Inspirado en [Echo, del profesor Fan (范老师)](https://github.com/robbin/echo
 Licencia del código: [Apache 2.0](../LICENSE). [Borrador del tema fijado](DISCUSSION.md).
 
 [DouVoice original UI/VI design kit](design/README.md).
+
+La captura por micrófono no requiere clave. Para reconocimiento en directo, usa la clave de Alibaba Model Studio con `qwen3-asr-flash-realtime`. Para la revisión opcional, usa OpenCode Go con `qwen3.8-flash` o DeepSeek con `deepseek-flash`, cada uno con su propia clave. Consulta las direcciones y los requisitos en la [guía de API](API-SETUP.md).

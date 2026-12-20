@@ -40,3 +40,5 @@ Inspired by [Echo, by Fan (范老师)](https://github.com/robbin/echo), and [Wis
 Source license: [Apache 2.0](../LICENSE). [Draft pinned Discussion](DISCUSSION.md).
 
 [DouVoice original UI/VI design kit](design/README.md).
+
+Microphone capture needs no key. For streaming recognition, use an Alibaba Model Studio key with `qwen3-asr-flash-realtime`. For optional cleanup, use an OpenCode Go key with `qwen3.8-flash`, or a DeepSeek API key with `deepseek-flash`. Exact URLs, fallback models and gateway requirements: [API setup guide](API-SETUP.md).

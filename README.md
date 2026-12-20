@@ -31,6 +31,20 @@
 
 工程使用 AGP 8.9.3、JDK 17 和 Android SDK 35。APK 构建工具版本要求可参照 [Android 官方兼容说明](https://developer.android.com/build/releases/past-releases/agp-8-9-0-release-notes)。悬浮球支持 Android 13 及以上；老版本 Android 仅保留系统语音键盘路线，兼容性未全面验证。
 
+### API 配置：录音、转写、润色不是一回事
+
+**推荐从「Echo · 千问实时」开始。** 麦克风录入本身不需要模型或 Token；把语音变成文字才用 ASR 模型。想让口语变顺，再打开可选的文字润色。
+
+| 环节 | 推荐项 | 需要的 Key |
+| --- | --- | --- |
+| 麦克风录入 | Android 麦克风，应用采集 16 kHz 单声道 PCM | 不需要 |
+| 实时转写 | 千问 `qwen3-asr-flash-realtime`（Echo 同路线） | 能访问该模型和所配地域的阿里云百炼 API Key |
+| 录完再转写 | OpenAI `whisper-1`，适合不使用实时接口时 | 有语音转写 API 权限的 OpenAI API Key |
+| 中文润色（可选） | OpenCode Go `qwen3.8-flash`；或 DeepSeek 官方 `deepseek-flash` | 对应的 OpenCode Go Key 或 DeepSeek API Key |
+| 只在本机转写 | 关闭云转写，使用手机自带的离线中文识别（依设备而定） | 不需要；如果不希望正文发往云端，也关闭润色 |
+
+**Key 输入框只填纯 Key，不加 `Bearer `、引号或空格。** 应用会代加鉴权头。转写和润色各用各的 Key，不能把 Go 的润色 Key 当百炼的语音 Key。预设的完整 URL、模型 ID、兼容网关的协议要求和错误提示，见 [API 配置指南](docs/API-SETUP.md)。
+
 ## 权限与数据
 
 - 点悬浮球后才开始录音。无障碍权限用于定位当前输入框、判断是否安全、恢复必要的输入焦点和填入草稿，不用于监听聊天记录或发送消息。

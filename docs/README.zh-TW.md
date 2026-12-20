@@ -40,3 +40,5 @@ Android 中文語音輸入工具。點懸浮球說話，停止後把文字填進
 原始碼採用 [Apache 2.0](../LICENSE)。[討論區置頂稿](DISCUSSION.md)。
 
 [DouVoice original UI/VI design kit](design/README.md).
+
+麥克風收音不需要金鑰；即時轉寫建議使用阿里雲百煉的 `qwen3-asr-flash-realtime`；選用的潤飾可用 OpenCode Go `qwen3.8-flash` 或 DeepSeek 官方 `deepseek-flash`。請分開填各服務自己的金鑰，詳細地址與相容介面見 [API 設定指南](API-SETUP.md)。

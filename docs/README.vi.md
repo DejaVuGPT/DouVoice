@@ -40,3 +40,5 @@ Tham khảo [Echo của thầy Fan (范老师)](https://github.com/robbin/echo) 
 Giấy phép mã nguồn: [Apache 2.0](../LICENSE). [Bản nháp chủ đề ghim](DISCUSSION.md).
 
 [DouVoice original UI/VI design kit](design/README.md).
+
+Thu âm bằng micrô không cần khóa. Để nhận dạng trực tiếp, dùng khóa Alibaba Model Studio với `qwen3-asr-flash-realtime`. Để chỉnh văn bản, có thể dùng khóa OpenCode Go với `qwen3.8-flash` hoặc khóa DeepSeek với `deepseek-flash`. Xem địa chỉ và yêu cầu giao thức trong [hướng dẫn API](API-SETUP.md).
