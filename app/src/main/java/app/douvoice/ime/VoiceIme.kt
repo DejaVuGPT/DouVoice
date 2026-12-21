@@ -54,6 +54,8 @@ class VoiceIme : InputMethodService() {
     private lateinit var timing: RunTiming
     private lateinit var config: SessionConfig
     private var polishCall: PolishCall? = null
+    /** Locked at start from the persistent 默认输出英文 switch. */
+    private var english = false
 
     override fun onCreateInputView(): View {
         val box = LinearLayout(this).apply {
@@ -103,9 +105,9 @@ class VoiceIme : InputMethodService() {
         if (!::status.isInitialized) return
         status.text = message
         mic.text = when (state) {
-            RECORD -> "结束并整理"
+            RECORD -> if (english) "结束并译成英文" else "结束并整理"
             WAIT -> "正在转写…"
-            PROCESS -> "正在整理…"
+            PROCESS -> if (english) "正在译成英文…" else "正在整理…"
             else -> "开始说话"
         }
         mic.isEnabled = state == RECORD || (state == IDLE && allowed())
@@ -160,7 +162,7 @@ class VoiceIme : InputMethodService() {
     private fun interrupt(message: String, reason: VoiceJournal.Reason) {
         if (state != IDLE) {
             if (state == WAIT) timing.asr(reason, 0)
-            else timing.stage(if (state == PROCESS) POLISH else CAPTURE, reason, 0, if (state == PROCESS) timing.polish else -1L)
+            else timing.stage(if (state == PROCESS) (if (english) TRANSLATE else POLISH) else CAPTURE, reason, 0, if (state == PROCESS) timing.polish else -1L)
             timing.finish(reason)
         }
         invalidate(message)
@@ -212,10 +214,23 @@ class VoiceIme : InputMethodService() {
             render("请先设置语音转写 API 地址和模型")
             return
         }
+        english = Translate.english(p.getBoolean("clean", false), p.getBoolean(Translate.PREF, false))
+        if (english) {
+            val url = p.getString("url", Setup.DS)
+            val ready = Translate.ready(p.getBoolean("clean", false), Net.valid(url) &&
+                p.getString("key", "").isNotBlank() && p.getString("model", "").isNotBlank())
+            if (!ready) {
+                note(TRANSLATE, POLISH_SETTINGS, 0)
+                timing.finish(POLISH_SETTINGS)
+                english = false
+                render(EchoPolish.TRANSLATE_NOT_READY + "，或在首页将输出语言改为中文")
+                return
+            }
+        }
         target = currentInputConnection
         val job = ++seq
         state = RECORD
-        render(if (cloud) "录音中 · API 转写" else "录音中 · 离线识别")
+        render((if (cloud) "录音中 · API 转写" else "录音中 · 离线识别") + if (english) " · 输出英文 EN" else "")
         if (cloud) {
             capture = true
             val run = timing
@@ -330,7 +345,6 @@ class VoiceIme : InputMethodService() {
         }
     }
 
-    private var chineseJob = -1
     private fun handle(job: Int, raw: String?) {
         if (!active(job) || state == PROCESS) return
         val text = raw.orEmpty().trim { it <= ' ' }
@@ -348,58 +362,63 @@ class VoiceIme : InputMethodService() {
         val model = p.getString("model", "").orEmpty()
         val vocab = p.getString("vocab", "").orEmpty()
         val configured = Net.valid(url) && key.trim { it <= ' ' }.isNotEmpty() && model.trim { it <= ' ' }.isNotEmpty()
-        val mode = Flow.mode(p.getString(Flow.PREF, "均衡"))
-        if (EchoChinese.applies(text)) {
-            chineseJob = job
-            val call = PolishCall(timing).also { it.mode = mode }
+        val transcript = TermCorrections.apply(text, corrections)
+        val effort = PolishReasoning.saved(p.getString(PolishReasoning.PREF, "{}").orEmpty(),url,model)
+        val settings = EchoPolisher.Settings(model, Vocab.from(vocab, corrections), url, effort)
+        val app = Flow.appLabel(this, currentInputEditorInfo?.packageName)
+        val call = PolishCall(timing)
+        if (english) {
+            val translateEffort = PolishReasoning.savedTranslate(p.getString(PolishReasoning.TRANSLATE_PREF, "{}").orEmpty(), url, model)
+            val en = EchoPolisher.Settings(model, Vocab.from(vocab, corrections), url, translateEffort, OutputMode.TRANSLATE_TO_ENGLISH)
             if (!enabled || !configured) {
-                finishPolish(job,EchoChinese.run(text,enabled,configured,emptyList(),call) { _,_,_ -> text })
+                finishPolish(job, EchoPolish.translate(transcript, enabled, configured, app, en, call) { _, _ -> "" })
                 return
             }
             state = PROCESS
-            render("AI 润色中…")
+            render("英文直译中…")
             val start = RunTiming.now()
-            val effort = PolishReasoning.saved(p.getString(PolishReasoning.PREF, "{}").orEmpty(),url,model)
-            val glossary = EchoChinese.glossary(vocab,corrections)
-            val history = if (text.length <= EchoChinese.HISTORY_LIMIT) chineseRecent.read(chineseKey(job),start) else emptyList()
             polishCall = call
             polishRequest = worker.submit {
                 if (job != seq) return@submit
-                val result = EchoChinese.run(text,true,true,history,call) { part, recent, child ->
-                    Net.polishChinese(url,key,model,part,recent,glossary,"",PolishBudget.NO_DEADLINE,effort,child)
+                val result = EchoPolish.translate(transcript, true, true, app, en, call) { body, child ->
+                    Net.streamPolish(url, key, body, child)
                 }
-                main.post { finishPolish(job,result.timed(start)) }
+                main.post { finishPolish(job, result.timed(start)) }
             }
             return
         }
-        val transcript = TermCorrections.apply(text, corrections)
-        // Only short replies need a UI-thread decision. Longer drafts are cleaned on the worker.
-        val short = if (enabled && configured && mode != "深度" && transcript.length <= 128)
-            SpeechClean.clean(transcript).ifEmpty { transcript } else null
-        if (!enabled || !configured || short != null && Flow.local(short, vocab, mode)) {
-            finishPolish(job, if (short != null) PolishResult.prepared(transcript, short, configured, vocab, mode) { it } else PolishResult.process(transcript, enabled, configured, vocab, mode) { it })
+        if (!enabled || !configured || Graphemes.count(transcript) < EchoPolisher.MIN_CHARS_TO_POLISH) {
+            finishPolish(job,EchoPolish.run(transcript,enabled,configured,app,null,settings,call) { _,_ -> "" })
             return
         }
         state = PROCESS
         render("AI 润色中…")
-        val startedAt = SystemClock.elapsedRealtime()
-        val effort = PolishReasoning.saved(p.getString(PolishReasoning.PREF, "{}").orEmpty(), url, model)
-        val call = PolishCall(timing).also { it.mode = mode }
+        val start = RunTiming.now()
+        val history = chineseRecent.read(chineseKey(job),start)
         polishCall = call
         polishRequest = worker.submit {
             if (job != seq) return@submit
-            val result = PolishResult.prepared(transcript, short ?: SpeechClean.clean(transcript).ifEmpty { transcript }, true, vocab, mode) {
-                Net.polish(url, key, model, it, vocab, "", PolishBudget.NO_DEADLINE, effort, call)
+            val result = EchoPolish.run(transcript,true,true,app,history,settings,call) { body, child ->
+                Net.streamPolish(url,key,body,child)
             }
-            main.post { finishPolish(job, result.timed(startedAt)) }
+            main.post { finishPolish(job,result.timed(start)) }
         }
     }
 
     private fun finishPolish(job: Int, result: PolishResult) {
         if (!active(job)) return
-        timing.stage(POLISH, result.why, result.code, timing.polish)
+        timing.stage(result.step(), result.why, result.code, timing.polish)
         PolishResult.publish(result.status)
         Setup.statusChanged()
+        if (!result.fill) {
+            // A failed English translation never falls back to Chinese.
+            val unlocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+            val raw = result.recovery
+            if (unlocked && !raw.isNullOrEmpty()) BubbleCapture.stash(raw)
+            timing.finish(result.why)
+            invalidate(result.status + if (unlocked && !raw.isNullOrEmpty()) "；原文可在豆豆语音复制" else "")
+            return
+        }
         if (!PolishDelivery.autoFill(config.getBoolean("clean",false),result.why)) {
             val unlocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
             if (unlocked) BubbleCapture.stash(result.text)
@@ -409,11 +428,13 @@ class VoiceIme : InputMethodService() {
         }
         val e = currentInputEditorInfo
         val search = e != null && (e.imeOptions and EditorInfo.IME_MASK_ACTION) == EditorInfo.IME_ACTION_SEARCH
-        val draft = if (job == chineseJob) {
-            if (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED) EchoChinese.forInput(result.text,search) else result.text
-        } else SpeechPunctuation.forInput(result.text,search) ?: result.text
-        val memoryKey = if (job == chineseJob && (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED))
-            chineseKey(job) else null
+        val enabled = config.getBoolean("clean",false)
+        // Echo outputs its draft or the transcript unchanged. Only plain ASR output keeps DouVoice's punctuation fit.
+        val draft = if (!enabled) SpeechPunctuation.forInput(result.text,search) ?: result.text else result.text
+        val polished = result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED
+        if (enabled && !result.translate && !polished && result.why != SHORT_REPLY && result.why != POLISH_OFF)
+            android.widget.Toast.makeText(this, result.status, android.widget.Toast.LENGTH_SHORT).show()
+        val memoryKey = if (polished && !result.translate) chineseKey(job) else null
         commit(job,draft,memoryKey)
     }
 

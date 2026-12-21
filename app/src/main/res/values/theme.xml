@@ -1,9 +1,9 @@
 <resources>
 <bool name="legacy_keyboard">true</bool>
 <style name="DouTheme" parent="@android:style/Theme.Material.Light.NoActionBar">
-<item name="android:colorAccent">#176D62</item>
+<item name="android:colorAccent">#116A5D</item>
 <item name="android:windowLightStatusBar">true</item>
 <item name="android:windowLightNavigationBar">true</item>
-<item name="android:windowBackground">#F2F5F6</item>
+<item name="android:windowBackground">#EFF4F3</item>
 <item name="android:fontFamily">sans</item>
 </style></resources>

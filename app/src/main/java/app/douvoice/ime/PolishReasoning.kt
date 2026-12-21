@@ -9,6 +9,8 @@ import org.json.JSONObject
 object PolishReasoning {
     const val PREF = "polishReasoningByModel"
     const val DEFAULT = "default"
+    /** English translation keeps its own per-model choice (Echo: translate reasoning is separate from polish). */
+    const val TRANSLATE_PREF = "translateReasoningByModel"
 
     private enum class Route {
         DEFAULT_ONLY, DS_TOGGLE, DS_V4, GO_DS_FLASH, GO_DS_FAST, GO_DS_PRO,
@@ -74,6 +76,26 @@ object PolishReasoning {
         val map = prefs(json)
         val k = key(endpoint, model)
         if (selected == DEFAULT || selected !in options(endpoint, model)) map.remove(k)
+        else try { map.put(k, selected) } catch (e: JSONException) { throw IllegalStateException(e) }
+        return map.toString()
+    }
+
+    /** Echo defaults translation to "high"; here the model's highest verified native tier, else provider default. */
+    @JvmStatic fun translateDefault(endpoint: String?, model: String?): String =
+        options(endpoint, model).lastOrNull { it != DEFAULT && it != "none" && it != "disabled" } ?: DEFAULT
+
+    @JvmStatic fun savedTranslate(json: String?, endpoint: String?, model: String?): String {
+        val map = prefs(json)
+        val k = key(endpoint, model)
+        val effort = if (map.has(k)) map.optString(k, DEFAULT) else return translateDefault(endpoint, model)
+        return if (effort in options(endpoint, model)) effort else translateDefault(endpoint, model)
+    }
+
+    /** Stores every explicit choice, including the provider default, unless it equals the translate default. */
+    @JvmStatic fun saveTranslate(json: String?, endpoint: String?, model: String?, selected: String?): String {
+        val map = prefs(json)
+        val k = key(endpoint, model)
+        if (selected == null || selected !in options(endpoint, model) || selected == translateDefault(endpoint, model)) map.remove(k)
         else try { map.put(k, selected) } catch (e: JSONException) { throw IllegalStateException(e) }
         return map.toString()
     }

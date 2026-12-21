@@ -7,13 +7,12 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** One dictation owns its connection. Never replay a POST after body handoff. */
 class PolishCall(private val timing: RunTiming? = null) {
-    var mode = "均衡"
     private val active = AtomicReference<HttpURLConnection?>()
     private val closed = AtomicBoolean()
     private val children = java.util.concurrent.ConcurrentHashMap.newKeySet<PolishCall>()
     fun child(): PolishCall {
         checkOpen()
-        val child = PolishCall(timing).also { it.mode = mode }
+        val child = PolishCall(timing)
         children.add(child)
         try { checkOpen() } catch (e: IOException) { children.remove(child); child.cancel(); throw e }
         return child
@@ -35,6 +34,8 @@ class PolishCall(private val timing: RunTiming? = null) {
         // Android's disconnect can block. Never wait on the UI thread.
         disconnects.execute { runCatching { c.disconnect() } }
     }
+    /** Stage clock: the same base RunTiming.stage measures against (elapsedRealtime). */
+    fun stageClock(): Long = if (timing != null) RunTiming.now() else -1L
     fun stage(step: VoiceJournal.Step, start: Long) {
         timing?.stage(step, VoiceJournal.Reason.COMPLETED, 0, start)
     }

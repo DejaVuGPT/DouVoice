@@ -66,7 +66,7 @@ object ModelSpeed {
 
     @JvmStatic fun failure(e: Exception, audio: Boolean): String = when (e) {
         is Empty -> "服务未返回有效文字"
-        is Net.ChangedNumber -> "模型有响应，但结果未通过语义校验"
+        is EchoPolishError, is Net.IncompletePolish -> e.message ?: "模型结果无效"
         is Net.HttpError -> when (e.code) {
             400 -> "接口拒绝这个模型或请求参数（HTTP 400）"
             401, 403 -> "Key 或权限有误（HTTP "+e.code+"）"

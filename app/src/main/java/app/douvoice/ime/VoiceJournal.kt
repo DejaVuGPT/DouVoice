@@ -11,7 +11,7 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 object VoiceJournal {
-    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT, RESTORE, WRITE }
+    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT, RESTORE, WRITE, TRANSLATE }
     enum class Reason {
         OVERLAY_CARD, VISIBLE_CARD, CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
         ASR_OFFLINE_ERROR, ASR_FAILED, EMPTY_TRANSCRIPT, TIMEOUT, NETWORK, RECONNECTING, RETRY_EXPIRED,
@@ -89,9 +89,29 @@ object VoiceJournal {
             }
         }
         val attempted = applied + unchanged + fallback
-        if (attempted + skipped + interrupted == 0) return "最近记录暂无润色结果。"
+        val english = translateSummary(events)
+        if (attempted + skipped + interrupted == 0) return if (english.isEmpty()) "最近记录暂无润色结果。" else english
         return "最近保留记录：AI 润色完成 $applied，AI 检查无须修改 $unchanged，AI 异常回退 $fallback" +
-            "（$fallback/$attempted 次已结束的 AI 润色）；未走 AI $skipped，中止或切换目标 $interrupted。"
+            "（$fallback/$attempted 次已结束的 AI 润色）；未走 AI $skipped，中止或切换目标 $interrupted。" +
+            (if (english.isEmpty()) "" else "\n$english")
+    }
+
+    /** English translation runs; empty when there are none. */
+    @JvmStatic fun translateSummary(events: String): String {
+        var done = 0; var failed = 0; var notReady = 0; var interrupted = 0
+        val seen = HashSet<String>()
+        for (row in events.split('\n')) {
+            val cols = row.split('\t')
+            if (cols.size < 6 || cols[3] != "TRANSLATE" || !seen.add(cols[1])) continue
+            when (cols[4]) {
+                "POLISH_APPLIED", "POLISH_UNCHANGED" -> done++
+                "POLISH_SETTINGS" -> notReady++
+                "CANCELLED", "INTERRUPTED", "TARGET_CHANGED" -> interrupted++
+                else -> failed++
+            }
+        }
+        if (done + failed + notReady + interrupted == 0) return ""
+        return "英文直译：完成 $done，失败未填入 $failed，AI 未就绪未启动 $notReady，中止 $interrupted。"
     }
 
     @JvmStatic fun report(events: String, version: String): String = buildString {
@@ -123,9 +143,18 @@ object VoiceJournal {
         Step.RESTORE -> "恢复输入框"; Step.WRITE -> "提交文字"
         Step.CONNECT -> "润色建立连接"; Step.RESPONSE_WAIT -> "润色发送至响应头"
         Step.RETRY -> "网络重试"; Step.TOTAL -> "全流程"; Step.INSERT -> "填字"
+        Step.TRANSLATE -> "英文直译"
     }
 
     @JvmStatic fun label(step: Step, reason: Reason): String {
+        if (step == Step.TRANSLATE) return when (reason) {
+            Reason.POLISH_APPLIED -> "英文直译完成"
+            Reason.POLISH_UNCHANGED -> "英文直译完成 · 与原文相同"
+            Reason.POLISH_SETTINGS -> "英文直译未启动 · AI 未就绪"
+            Reason.CANCELLED, Reason.INTERRUPTED, Reason.TARGET_CHANGED, Reason.TARGET_UNAVAILABLE -> label(reason)
+            Reason.EMPTY_TRANSCRIPT -> "英文直译未填入 · ${label(reason)}"
+            else -> "英文直译失败·未填入 · ${label(reason)}"
+        }
         if (step != Step.POLISH) return label(reason)
         return when (reason) {
             Reason.SHORT_REPLY -> "本地整理完成 · 常用短句"

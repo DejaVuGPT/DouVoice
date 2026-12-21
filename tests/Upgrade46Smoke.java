@@ -14,9 +14,9 @@ public class Upgrade46Smoke {
   test(!BubbleRules.waitForEditor(false,false,0,2)&&!BubbleRules.waitForEditor(true,true,2,5));
   test(!BubbleRules.waitForEditor(true,false,15,18)&&!BubbleRules.waitForEditor(true,false,4,40));
   test(BubbleRules.verifyAgain(true,true,0)&&!BubbleRules.verifyAgain(true,true,1)&&!BubbleRules.verifyAgain(true,false,0));
-  for(String x:new String[]{"已收到","我知道了","辛苦你了","稍等片刻","好的谢谢"})
-   test(PolishResult.finish(x,true,true,"",t->{throw new AssertionError();}).text.equals(x));
-  for(String x:new String[]{"好的谢谢？","收到但别发","等我一下再上传","先备份再刷入","明天3点"})test(!SpeechClean.ready(x,""));
+  // Echo minCharsToPolish = 4: shorter text is output as transcribed, without a request.
+  for(String x:new String[]{"已收到","好的","收到。"})
+   test(EchoPolish.run(x,true,true,null,null,new EchoPolisher.Settings("demo"),new PolishCall(null),(b,c)->{throw new AssertionError();}).text.equals(x));
   test(DraftGuard.restore("一百二十三元","123元").equals("一百二十三元"));
   test(DraftGuard.restore("二千零五份","2005份").equals("二千零五份"));
   test(!DraftGuard.preserves("三百五元",DraftGuard.restore("三百五元","350元")));

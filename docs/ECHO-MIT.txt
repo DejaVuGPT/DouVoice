@@ -1,3 +1,9 @@
+Echo (https://github.com/robbin/echo), version v1.5.0.
+DouVoice 0.1.55-echo ports Echo's polish prompt (PromptBuilder), vocabulary prompt section,
+TranscriptChunker, seam joining, ContextLeakDetector, recent-history shaping and streamed
+response handling from Sources/EchoCore/ to Kotlin (app/src/main/java/app/douvoice/ime/EchoPolish.kt).
+The MIT notice below applies to those ported portions.
+
 MIT License
 
 Copyright (c) 2026 robbin

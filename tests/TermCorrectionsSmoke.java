@@ -26,8 +26,9 @@ public final class TermCorrectionsSmoke {
   yes(!TermCorrections.duplicate(list,mixed,2));
   yes(TermCorrections.read(TermCorrections.encode(list)).size()==3);
   yes(TermCorrections.read("bad JSON").isEmpty());
-  eq(PolishResult.finish(TermCorrections.apply("欧盆扣德",list),false,false,"",s->{throw new AssertionError();}).text,"OpenCode");
-  eq(PolishResult.finish(TermCorrections.apply("欧盆扣德",list),true,true,"",s->{throw new java.io.IOException();}).text,"OpenCode");
+  EchoPolisher.Settings st=new EchoPolisher.Settings("demo");
+  eq(EchoPolish.run(TermCorrections.apply("欧盆扣德",list),false,false,null,null,st,new PolishCall(null),(b,c)->{throw new AssertionError();}).text,"OpenCode");
+  eq(EchoPolish.run(TermCorrections.apply("欧盆扣德",list),true,true,null,null,st,new PolishCall(null),(b,c)->{throw new java.io.IOException();}).text,"OpenCode");
   System.out.println("PASS 20 term corrections, scoped keywords, local fallback, literal and numeric guards");
  }
 }

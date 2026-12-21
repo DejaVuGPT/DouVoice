@@ -24,9 +24,9 @@ class LocalRecordLibrary : Activity() {
     companion object {
         private const val EXPORT = 73
         private val NAME = Regex("[0-9]{8}-[0-9]{6}-[0-9]{3}\\.m4a")
-        private val INK = 0xFF102F37.toInt()
-        private val MUTED = 0xFF526970.toInt()
-        private val GREEN = 0xFF116A5D.toInt()
+        private val INK = Palette.INK
+        private val MUTED = Palette.SECONDARY
+        private val GREEN = Palette.PRIMARY
 
         @JvmStatic fun savedName(name: String?) = name != null && NAME.matches(name)
         @JvmStatic fun title(name: String) =
@@ -72,7 +72,7 @@ class LocalRecordLibrary : Activity() {
         super.onCreate(state)
         pendingExport = state?.getString("pendingExport")
         val root = vertical()
-        root.setBackgroundColor(0xFFF2F5F6.toInt())
+        root.setBackgroundColor(Palette.BACKGROUND)
         root.setPadding(dp(16), dp(8), dp(16), dp(8))
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -126,7 +126,7 @@ class LocalRecordLibrary : Activity() {
         val name = file.name
         val time = title(name)
         val card = vertical()
-        card.background = GradientDrawable().apply { setColor(0xFFFFFFFF.toInt()); cornerRadius = dp(16).toFloat() }
+        card.background = GradientDrawable().apply { setColor(Palette.SURFACE); cornerRadius = dp(Palette.RADIUS_CARD).toFloat() }
         card.setPadding(dp(12), dp(9), dp(12), dp(3))
         card.addView(text(time, 17, INK).apply { setTypeface(null, Typeface.BOLD) })
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }

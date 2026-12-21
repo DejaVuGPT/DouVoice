@@ -31,6 +31,7 @@ class Setup : Activity() {
         const val DS = "https://api.deepseek.com/chat/completions"
         const val OC = "https://opencode.ai/inference/go/openai/v1/chat/completions"
         const val WH = "https://api.openai.com/v1/audio/transcriptions"
+        private const val ROW = "row"
         private var open = WeakReference<Setup>(null)
         @JvmStatic @Synchronized fun prefs(c: Context): SharedPreferences =
             c.getSharedPreferences("voice", Context.MODE_PRIVATE)
@@ -40,6 +41,14 @@ class Setup : Activity() {
                 if (Echo.URL == p.getString("asr", WH)) "千问实时转写" else "音频 API 转写"
             } else "本机离线转写") +
             (if (p.getBoolean("clean", false)) " · " + p.getString("model", "AI 润色") else " · 只输出原文")
+        @JvmStatic fun asrSummary(p: SharedPreferences): String {
+            if (!p.getBoolean("cloud", false)) return "本机离线 · 不上传音频"
+            val model = p.getString("am", "whisper-1").orEmpty().ifBlank { "未填模型" }
+            return (if (Echo.URL == p.getString("asr", WH)) "千问实时 · " else "音频 API · ") + model
+        }
+        @JvmStatic fun polishSummary(p: SharedPreferences): String =
+            if (p.getBoolean("clean", false)) "已开启 · " + p.getString("model", "").orEmpty().ifBlank { "未选择模型" }
+            else "已关闭 · 只输出原文"
         @JvmStatic fun glyph(p: SharedPreferences): Int =
             if (p.getBoolean("glyph", false)) R.drawable.microphone else R.drawable.glass
         @JvmStatic fun changedHost(a: String, b: String, saved: String, typed: String): Boolean {
@@ -51,25 +60,58 @@ class Setup : Activity() {
             BubbleRules.diameter(p.getInt(BubbleRules.DIAMETER_KEY, 0), p.getInt(BubbleRules.LEGACY_SIZE_KEY, 1))
     }
 
+    /** Navigation / picker row: title, secondary summary, trailing chevron or ↗. */
+    private inner class Row(val view: LinearLayout, val title: TextView, val summary: TextView, val chevron: ImageView?) {
+        fun note(s: String) { summary.text = s; summary.visibility = if (s.isEmpty()) View.GONE else View.VISIBLE }
+        var enabled: Boolean
+            get() = view.isEnabled
+            set(v) { view.isEnabled = v; view.alpha = if (v) 1f else 0.45f }
+    }
+
+    private enum class Trail { CHEVRON, LINK, NONE }
+
     private lateinit var base: LinearLayout
     private lateinit var box: LinearLayout
+    private lateinit var footer: LinearLayout
     private var live: TextView? = null
     private var summary: TextView? = null
     private var lastPolish: TextView? = null
-    private var draft: Button? = null
-    private var permissions: Button? = null
+    private var draft: Row? = null
+    private var permissions: Row? = null
+    private var warning: View? = null
+    private var warningRow: Row? = null
+    private var asrRow: Row? = null
+    private var languageRow: Row? = null
+    private var polishRow: Row? = null
+    private var termsRow: Row? = null
+    private var micRow: Row? = null
+
+    private fun micGranted() = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+
+    /** True when dictation cannot work until the user grants something. */
+    private fun needsAction(): Boolean =
+        if (Build.VERSION.SDK_INT >= 33) prefs(this).getBoolean("bubble", true) && (Bubble.instance == null || !micGranted())
+        else !micGranted()
 
     private fun sync() {
-        permissions?.text = when {
-            Build.VERSION.SDK_INT < 33 -> "权限与键盘设置"
-            Bubble.instance == null || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
-                "开启麦克风与无障碍权限"
-            else -> "权限管理"
-        }
-        draft?.visibility = if (BubbleCapture.recovery == null) View.GONE else View.VISIBLE
+        val p = prefs(this)
+        val problem = needsAction()
+        permissions?.note(when {
+            problem -> "需处理 · " + (if (Build.VERSION.SDK_INT >= 33) state() else "还需允许麦克风")
+            Build.VERSION.SDK_INT < 33 -> "✓ 麦克风已授权 · 键盘设置"
+            else -> "✓ 麦克风与无障碍已开启"
+        })
+        warning?.visibility = if (problem) View.VISIBLE else View.GONE
+        warningRow?.note(if (Build.VERSION.SDK_INT >= 33) state() else "还需允许麦克风")
+        draft?.view?.visibility = if (BubbleCapture.recovery == null) View.GONE else View.VISIBLE
         lastPolish?.text = if (PolishResult.last.isEmpty()) "尚未测试润色" else "最近一次：" + PolishResult.last
         live?.text = state()
-        summary?.text = apiSummary(prefs(this))
+        micRow?.note(if (micGranted()) "✓ 已授权" else "未授权 · 点此允许")
+        summary?.text = apiSummary(p)
+        asrRow?.note(asrSummary(p))
+        polishRow?.note(polishSummary(p))
+        languageRow?.note(languageLabel(p))
+        termsRow?.note(terms(p).size.let { if (it == 0) "还没有纠错词条" else "$it 条纠错" })
     }
 
     private fun dp(n: Int) = Math.round(n * resources.displayMetrics.density)
@@ -77,8 +119,7 @@ class Setup : Activity() {
     private fun state(): String {
         if (Build.VERSION.SDK_INT < 33) return "悬浮球需要 Android 13 以上；仍可用语音键盘"
         if (Bubble.instance != null) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                return "无障碍已连接 · 还需允许麦克风"
+            if (!micGranted()) return "无障碍已连接 · 还需允许麦克风"
             return "麦克风与无障碍权限已开启"
         }
         val manager = getSystemService(AccessibilityManager::class.java)
@@ -92,89 +133,158 @@ class Setup : Activity() {
 
     public override fun onResume() { super.onResume(); open = WeakReference(this); sync() }
     public override fun onPause() { if (open.get() === this) open.clear(); super.onPause() }
+    override fun onRequestPermissionsResult(request: Int, names: Array<out String>, results: IntArray) {
+        super.onRequestPermissionsResult(request, names, results); sync()
+    }
+
+    // ---------- building blocks (all colors from Palette) ----------
 
     private fun vertical() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
 
     private fun label(s: String, size: Int, strong: Boolean) = TextView(this).apply {
         text = s; textSize = size.toFloat()
-        setTextColor((if (strong) 0xFF102F37 else 0xFF526970).toInt())
+        setTextColor(if (strong) Palette.INK else Palette.SECONDARY)
         if (strong) setTypeface(null, Typeface.BOLD)
         setLineSpacing(dp(2).toFloat(), 1f); setPadding(0, dp(4), 0, dp(6))
         box.addView(this)
     }
 
+    private fun title(s: String) = label(s, Palette.SECTION_TITLE_SP, true).apply { isAccessibilityHeading = true }
+    private fun caption(s: String) = label(s, Palette.CAPTION_SP, false)
+
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(radius).toFloat()
     }
 
-    private fun button(title: String, run: () -> Unit) = Button(this).apply {
-        text = title; isAllCaps = false; textSize = 15f; minHeight = dp(52)
-        val primary = title.startsWith("保存")
-        stateListAnimator = null
-        gravity = (if (primary) Gravity.CENTER_HORIZONTAL else Gravity.START) or Gravity.CENTER_VERTICAL
-        setTextColor(if (primary) Color.WHITE else 0xFF146859.toInt())
-        setPadding(dp(10), dp(4), dp(10), dp(4))
-        background = RippleDrawable(ColorStateList.valueOf(0x24147868),
-            rounded((if (primary) 0xFF116A5D else 0xFFF0F7F5).toInt(), 14), null)
-        if (!primary && !title.startsWith("‹")) {
-            val arrow = getDrawable(R.drawable.arrow)
-            arrow?.setTint(0xFF49766E.toInt())
-            setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, arrow, null)
-        }
-        box.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5); bottomMargin = dp(3) })
+    private fun ripple(content: GradientDrawable?) =
+        RippleDrawable(ColorStateList.valueOf(Palette.RIPPLE), content, rounded(Color.WHITE, Palette.RADIUS_SMALL))
+
+    /** Action button. primary = filled; otherwise tonal. No chevron: navigation uses [row]. */
+    private fun button(title: String, primary: Boolean = false, run: () -> Unit) = Button(this).apply {
+        text = title; isAllCaps = false; textSize = Palette.BODY_SP.toFloat(); minHeight = dp(Palette.MIN_TOUCH)
+        minimumHeight = dp(Palette.MIN_TOUCH)
+        stateListAnimator = null; gravity = Gravity.CENTER
+        val color = if (primary) Palette.ON_PRIMARY else Palette.PRIMARY
+        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
+            intArrayOf(if (primary) Palette.ON_PRIMARY else Palette.SECONDARY, color)))
+        if (primary) setTypeface(null, Typeface.BOLD)
+        setPadding(dp(12), dp(4), dp(12), dp(4))
+        background = ripple(rounded(if (primary) Palette.PRIMARY else Palette.PRIMARY_TONAL, Palette.RADIUS_SMALL))
+        box.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8); bottomMargin = dp(4) })
         setOnClickListener { run() }
+    }
+
+    private fun row(title: String, summary: String?, trail: Trail = Trail.CHEVRON, run: () -> Unit): Row {
+        if (box.childCount > 0 && box.getChildAt(box.childCount - 1).tag == ROW) {
+            box.addView(View(this).apply { setBackgroundColor(Palette.OUTLINE) },
+                LinearLayout.LayoutParams(-1, maxOf(1, dp(1) / 2)))
+        }
+        val line = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL; minimumHeight = dp(56); tag = ROW
+            setPadding(dp(4), dp(8), dp(4), dp(8)); background = ripple(null)
+            isClickable = true; isFocusable = true
+        }
+        val texts = vertical()
+        val head = TextView(this).apply { text = title; textSize = Palette.BODY_SP.toFloat(); setTextColor(Palette.INK) }
+        val sub = TextView(this).apply {
+            textSize = Palette.CAPTION_SP.toFloat(); setTextColor(Palette.SECONDARY); setPadding(0, dp(2), 0, 0)
+        }
+        texts.addView(head); texts.addView(sub)
+        line.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        var chevron: ImageView? = null
+        when (trail) {
+            Trail.CHEVRON -> {
+                chevron = ImageView(this).apply {
+                    setImageResource(R.drawable.arrow); imageTintList = ColorStateList.valueOf(Palette.SECONDARY)
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }
+                line.addView(chevron, LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginStart = dp(8) })
+            }
+            Trail.LINK -> line.addView(TextView(this).apply {
+                text = "↗"; textSize = 18f; setTextColor(Palette.PRIMARY)
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(8) })
+            Trail.NONE -> {}
+        }
+        line.setOnClickListener { run() }
+        box.addView(line, LinearLayout.LayoutParams(-1, -2))
+        return Row(line, head, sub, chevron).apply { note(summary.orEmpty()) }
+    }
+
+    /** Collapsed "高级" style section inside the current card. Returns its content container. */
+    private fun collapsible(title: String, hint: String): LinearLayout {
+        val content = vertical().apply { visibility = View.GONE }
+        lateinit var r: Row
+        r = row(title, hint) {
+            val open = content.visibility != View.VISIBLE
+            content.visibility = if (open) View.VISIBLE else View.GONE
+            r.chevron?.rotation = if (open) 90f else 0f
+        }
+        box.addView(content)
+        return content
     }
 
     private fun banner() {
         card()
-        box.background = rounded(0xFF102F37.toInt(), 24)
-        box.setPadding(dp(20), dp(18), dp(20), dp(18))
+        box.background = rounded(Palette.INK, Palette.RADIUS_CARD)
+        box.setPadding(dp(20), dp(18), dp(20), dp(16))
         val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         box.addView(row)
         val mark = ImageView(this).apply {
-            setImageResource(R.drawable.mark); background = rounded(0xFF20454A.toInt(), 17)
+            setImageResource(R.drawable.mark); background = rounded(Palette.RECORDING_SURFACE, 16)
         }
-        row.addView(mark, LinearLayout.LayoutParams(dp(54), dp(54)))
+        row.addView(mark, LinearLayout.LayoutParams(dp(52), dp(52)))
         val title = vertical().apply { setPadding(dp(14), 0, 0, 0) }
         row.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
         title.addView(TextView(this).apply {
-            text = "豆豆语音"; textSize = 25f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            text = "豆豆语音"; textSize = Palette.PAGE_TITLE_SP.toFloat(); setTypeface(null, Typeface.BOLD)
+            setTextColor(Palette.ON_PRIMARY); isAccessibilityHeading = true
         })
         title.addView(TextView(this).apply {
-            text = VersionLabel.format(BuildConfig.VERSION_NAME, BuildConfig.FLAVOR, packageName)
-            textSize = 13f
-            setTextColor(0xFFBDE5DF.toInt())
-            setPadding(0, dp(2), 0, 0)
+            text = VersionLabel.format(BuildConfig.VERSION_NAME, BuildConfig.FLAVOR)
+            textSize = Palette.CAPTION_SP.toFloat(); setTextColor(Palette.ON_INK_MUTED); setPadding(0, dp(2), 0, 0)
         })
         summary = label(apiSummary(prefs(this)), 14, false).apply {
-            setTextColor(0xFF9EF1D5.toInt()); setPadding(0, dp(18), 0, 0)
+            setTextColor(Palette.RECORDING_ACCENT); setPadding(0, dp(14), 0, 0)
         }
-        lastPolish = label("尚未测试润色", 13, false).apply { setTextColor(0xFF9EF1D5.toInt()) }
+        lastPolish = label("尚未测试润色", Palette.CAPTION_SP, false).apply { setTextColor(Palette.ON_INK_MUTED) }
     }
 
     private fun card() {
         box = vertical()
-        box.background = rounded(Color.WHITE, 22)
-        box.setPadding(dp(16), dp(14), dp(16), dp(14))
-        base.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
+        box.background = rounded(Palette.SURFACE, Palette.RADIUS_CARD)
+        box.setPadding(dp(Palette.CARD_PADDING), dp(12), dp(Palette.CARD_PADDING), dp(12))
+        base.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(Palette.ROW_GAP) })
     }
 
     private fun toggle(title: String, on: Boolean) = Switch(this).apply {
-        text = title; setTextColor(0xFF173B42.toInt()); textSize = 16f; isChecked = on; minHeight = dp(48)
+        text = title; setTextColor(Palette.INK); textSize = Palette.BODY_SP.toFloat(); isChecked = on
+        minHeight = dp(Palette.MIN_TOUCH); switchPadding = dp(12)
+        val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+        thumbTintList = ColorStateList(states, intArrayOf(Palette.PRIMARY, Palette.SURFACE))
+        trackTintList = ColorStateList(states, intArrayOf(Palette.PRIMARY_TRACK, Palette.OUTLINE))
         box.addView(this)
     }
 
+    private fun radio(group: RadioGroup, id: Int, title: String) = RadioButton(this).apply {
+        this.id = id; text = title; textSize = Palette.BODY_SP.toFloat(); setTextColor(Palette.INK)
+        minHeight = dp(Palette.MIN_TOUCH)
+        buttonTintList = ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+            intArrayOf(Palette.PRIMARY, Palette.SECONDARY))
+        group.addView(this)
+    }
+
     private fun field(title: String, value: String?, secret: Boolean, multi: Boolean): EditText {
-        label(title, 13, false)
+        caption(title)
         return EditText(this).apply {
             setText(value); setSingleLine(!multi); textSize = 15f
             if (secret) {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
             } else if ("URL" in title) inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            background = rounded(0xFFF2F5F6.toInt(), 12); setTextColor(0xFF102F37.toInt())
-            setPadding(dp(12), dp(12), dp(12), dp(12)); minHeight = dp(48)
+            background = rounded(Palette.BACKGROUND, Palette.RADIUS_SMALL).apply { setStroke(dp(1), Palette.OUTLINE) }
+            setTextColor(Palette.INK); setHintTextColor(Palette.SECONDARY)
+            setPadding(dp(12), dp(12), dp(12), dp(12)); minHeight = dp(Palette.MIN_TOUCH)
             if (multi) minLines = 2
             isSaveEnabled = false; box.addView(this)
         }
@@ -191,102 +301,183 @@ class Setup : Activity() {
         BubbleCapture.recovery = null; sync(); toast("草稿已复制")
     }
 
+    /** Pinned bottom bar for pages with a save action. */
+    private fun pinned(build: () -> Unit) {
+        val parent = box
+        box = footer; footer.visibility = View.VISIBLE
+        build()
+        box = parent
+    }
+
     public override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val p = prefs(this)
+        val root = vertical().apply { setBackgroundColor(Palette.BACKGROUND) }
         val sc = ScrollView(this).apply { isFillViewport = true }
         base = vertical().apply {
-            setBackgroundColor(0xFFF2F5F6.toInt()); setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
             isFocusableInTouchMode = true
         }
-        sc.addView(base); setContentView(sc); base.requestFocus()
+        sc.addView(base)
+        root.addView(sc, LinearLayout.LayoutParams(-1, 0, 1f))
+        footer = vertical().apply {
+            visibility = View.GONE; setBackgroundColor(Palette.BACKGROUND)
+            setPadding(dp(16), 0, dp(16), dp(8))
+        }
+        root.addView(footer, LinearLayout.LayoutParams(-1, -2))
+        setContentView(root); base.requestFocus()
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
-            base.setOnApplyWindowInsetsListener { _, i ->
+            root.setOnApplyWindowInsetsListener { _, i ->
                 val bars = i.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 val ime = i.getInsets(WindowInsets.Type.ime())
-                base.setPadding(dp(14) + bars.left, dp(12) + bars.top, dp(14) + bars.right, dp(12) + maxOf(bars.bottom, ime.bottom))
+                root.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
                 i
             }
-            base.requestApplyInsets()
+            root.requestApplyInsets()
         }
         box = base
         when (intent.getStringExtra("panel")) {
-            "api" -> {
+            "asr" -> {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                header("服务设置"); apiPanel(p); return
+                header("语音转写"); asrPanel(p); return
+            }
+            "polish" -> {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                header("AI 润色"); polishPanel(p); return
             }
             "terms" -> { header("专用词库"); termsPanel(p); return }
-            "bubble" -> { header("悬浮球设置"); bubblePanel(p); return }
+            "bubble" -> { header("悬浮球外观与手势"); bubblePanel(p); return }
             "diagnostics" -> { header("故障记录"); diagnostics(); return }
-            "check" -> { header("权限管理"); checkPanel(); return }
+            "check" -> { header("权限"); checkPanel(); return }
+            // "api" (legacy, e.g. from a dictation error dialog) lands on the main page,
+            // where 语音转写 and AI 润色 are one tap away.
         }
-        banner(); card()
+        mainPage(p)
+    }
+
+    private fun mainPage(p: SharedPreferences) {
+        banner()
+        // Permission problems surface here instead of needing to dig.
+        card()
+        box.background = rounded(Palette.WARNING, Palette.RADIUS_CARD)
+        warning = box
+        warningRow = row("需要处理权限", state()) { openPanel("check") }.apply { title.setTypeface(null, Typeface.BOLD) }
+        warning?.visibility = if (needsAction()) View.VISIBLE else View.GONE
+
+        card(); title("听写")
         if (Build.VERSION.SDK_INT >= 33) {
             toggle("语音悬浮球", p.getBoolean("bubble", true)).setOnCheckedChangeListener { _, on ->
                 p.edit().putBoolean("bubble", on).apply()
                 if (on && Bubble.instance == null) { toast("请开启系统无障碍"); openPanel("check") }
                 else sync()
             }
-            label("点球听写，点 ✓ 填入；长按 3 秒开始本地录音。", 14, false)
+            caption("点球听写，点 ✓ 填入；长按 3 秒开始本地录音。")
             if (ScreenTextBridge.available()) {
-                toggle("双击截屏取字", p.getBoolean("doubleTapOcr",true)).setOnCheckedChangeListener { _, on ->
-                    p.edit().putBoolean("doubleTapOcr",on).apply()
+                toggle("双击截屏取字", p.getBoolean("doubleTapOcr", true)).setOnCheckedChangeListener { _, on ->
+                    p.edit().putBoolean("doubleTapOcr", on).apply()
                 }
-                label("关闭后单击直接听写，无需等待第二次点击。",14,false)
+                caption("关闭后单击直接听写，无需等待第二次点击。")
             }
-            button("外观与手势") { openPanel("bubble") }
-        } else label("此系统可使用豆豆语音键盘，请在权限管理中启用。", 14, false)
-        draft = button("复制未填入的草稿", ::clip).apply {
-            visibility = if (BubbleCapture.recovery == null) View.GONE else View.VISIBLE
+        } else caption("此系统可使用豆豆语音键盘，请在「权限」中启用。")
+        row("本地录音", "已保存到手机的录音") { startActivity(Intent(this, LocalRecordLibrary::class.java)) }
+        draft = row("复制未填入的草稿", "上次听写没有填入，可复制到剪贴板", Trail.NONE, ::clip).apply {
+            view.visibility = if (BubbleCapture.recovery == null) View.GONE else View.VISIBLE
         }
-        button("本地录音") { startActivity(Intent(this, LocalRecordLibrary::class.java)) }
-        card(); label("服务与权限", 18, true)
-        button("语音转写与润色") { openPanel("api") }
-        button("专用词库") { openPanel("terms") }
-        permissions = button("权限管理") { openPanel("check") }
-        card(); label("版本更新", 18, true)
-        updatePanel()
+
+        card(); title("服务")
+        asrRow = row("语音转写", asrSummary(p)) { openPanel("asr") }
+        languageRow = row("输出语言", languageLabel(p)) { chooseLanguage(p) }
+        polishRow = row("AI 润色", polishSummary(p)) { openPanel("polish") }
+        termsRow = row("专用词库", "") { openPanel("terms") }
+        if (Build.VERSION.SDK_INT >= 33) row("悬浮球外观与手势", "大小、透明度、位置、灵敏度") { openPanel("bubble") }
+        permissions = row("权限", "") { openPanel("check") }
+
+        card(); title("关于")
+        updateRows()
+        row("故障记录", "最近 50 条，只存本机，可导出") { openPanel("diagnostics") }
+        label("推荐链接", Palette.CAPTION_SP, true).apply { setPadding(0, dp(14), 0, dp(2)) }
+        row("GrokBot", "打开邀请链接", Trail.LINK) { openInvitation("https://t.co/4sa9wf1W3D") }
+        row("Hark Pro", "打开邀请链接", Trail.LINK) { openInvitation("https://hark.com/r/U2RK3K") }
+        caption("以上为邀请链接，与语音输入功能无关。")
+        sync()
     }
 
-    private fun updatePanel() {
+    private fun openInvitation(url: String) {
+        val link = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+        try { startActivity(link) } catch (_: android.content.ActivityNotFoundException) { toast("找不到可打开链接的浏览器") }
+    }
+
+    private fun languageLabel(p: SharedPreferences) =
+        Translate.label(p.getBoolean("clean", false), p.getBoolean(Translate.PREF, false))
+
+    private fun chooseLanguage(p: SharedPreferences) {
+        val labels = arrayOf("中文", "中转英")
+        AlertDialog.Builder(this).setTitle("输出语言")
+            .setSingleChoiceItems(labels, labels.indexOf(languageLabel(p))) { dialog, index ->
+                dialog.dismiss()
+                if (index == 1 && (!p.getBoolean("clean", false) ||
+                        !Net.valid(p.getString("url", DS).orEmpty()) ||
+                        p.getString("key","").isNullOrBlank() || p.getString("model","").isNullOrBlank())) {
+                    AlertDialog.Builder(this).setTitle("设置中转英")
+                        .setMessage("中转英会把转写文字发送给所选 AI 模型。配置并保存后，输出语言将切换为中转英。")
+                        .setPositiveButton("去设置") { _, _ ->
+                            startActivity(Intent(this, Setup::class.java).putExtra("panel","polish").putExtra("enableEnglish",true))
+                        }.setNegativeButton("取消", null).show()
+                } else {
+                    p.edit().putBoolean(Translate.PREF, index == 1).apply()
+                    sync()
+                }
+            }.setNegativeButton("取消", null).show()
+    }
+
+    private fun updateRows() {
         val version = BuildConfig.VERSION_NAME
-        val plus = BuildConfig.FLAVOR == "ocr"
-        val status = label("手动查询 GitHub Releases。不自动下载或安装。", 12, false)
+        val plus = BuildConfig.FLAVOR.startsWith("ocr")
         var checking = false
-        button("检查更新") {
-            if (checking) return@button
+        lateinit var check: Row
+        check = row("版本更新", "当前 $version · 点此手动查询，不自动下载", Trail.NONE) {
+            if (checking) return@row
             checking = true
-            status.text = "正在检查…"
+            check.note("正在检查…")
             Thread({
-                val result = runCatching { ReleaseUpdates.check(version,plus) }
+                val result = runCatching { ReleaseUpdates.check(version, plus) }
                 runOnUiThread {
                     checking = false
                     if (isFinishing || isDestroyed) return@runOnUiThread
-                    status.text = result.fold({ found ->
-                        if (found == null) "已是当前渠道最新版本（$version）。" else "发现新版本 $found，可打开 GitHub Releases 选择安装包。"
-                    }, { "暂时无法连接 GitHub，或已达到请求上限。请稍后重试。" })
+                    check.note(result.fold({ found ->
+                        if (found == null) "没有发现更新版本（$version）。" else "发现新版本 $found，可打开 GitHub Releases 选择安装包。"
+                    }, { "暂时无法连接 GitHub，或已达到请求上限。请稍后重试。" }))
                 }
-            },"release-check").start()
+            }, "release-check").start()
         }
-        button("打开 GitHub Releases ↗") {
+        row("GitHub Releases", "查看所有版本与安装包", Trail.LINK) {
             val uri = Uri.parse(ReleaseUpdates.PAGE)
-            try { startActivity(Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE)) }
+            try { startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)) }
             catch (_: ActivityNotFoundException) { toast("找不到可打开链接的浏览器") }
         }
     }
 
     private fun header(title: String) {
-        button("‹  返回", ::finish).setBackgroundColor(Color.TRANSPARENT)
-        label(title, 25, true).setPadding(dp(5), 0, 0, dp(16))
+        val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        bar.addView(TextView(this).apply {
+            text = "‹"; textSize = 30f; setTextColor(Palette.INK); gravity = Gravity.CENTER
+            contentDescription = "返回"; background = ripple(null); isClickable = true
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(dp(Palette.MIN_TOUCH), dp(Palette.MIN_TOUCH)))
+        bar.addView(TextView(this).apply {
+            text = title; textSize = Palette.PAGE_TITLE_SP.toFloat(); setTextColor(Palette.INK)
+            setTypeface(null, Typeface.BOLD); isAccessibilityHeading = true; setPadding(dp(4), 0, 0, 0)
+        })
+        base.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
     }
 
     private fun openPanel(panel: String) = startActivity(Intent(this, Setup::class.java).putExtra("panel", panel))
 
     private fun bubblePanel(p: SharedPreferences) {
-        card(); label("玻璃悬浮球", 18, true)
-        val holder = FrameLayout(this).apply { background = rounded(0xFF20454A.toInt(), 16) }
+        card(); title("玻璃悬浮球")
+        val holder = FrameLayout(this).apply { background = rounded(Palette.RECORDING_SURFACE, 16) }
         box.addView(holder, LinearLayout.LayoutParams(-1, dp(94)))
         val sample = ImageView(this).apply { setImageResource(glyph(p)); scaleType = ImageView.ScaleType.FIT_CENTER }
         val diameter = bubbleDiameter(p)
@@ -296,7 +487,7 @@ class Setup : Activity() {
         val sizeBar = SeekBar(this).apply {
             max = BubbleRules.MAX_DIAMETER - BubbleRules.MIN_DIAMETER
             progress = diameter - BubbleRules.MIN_DIAMETER; minHeight = dp(48)
-            contentDescription = "悬浮球大小"; box.addView(this)
+            contentDescription = "悬浮球大小"; tint(this); box.addView(this)
         }
         sizeBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             private var dragging = false
@@ -320,7 +511,7 @@ class Setup : Activity() {
         sample.imageAlpha = Math.round(255 * BubbleRules.alpha(level))
         val bar = SeekBar(this).apply {
             max = 80; progress = level; minHeight = dp(48)
-            contentDescription = "悬浮球透明度"; box.addView(this)
+            contentDescription = "悬浮球透明度"; tint(this); box.addView(this)
         }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(b: SeekBar, value: Int, user: Boolean) {
@@ -331,28 +522,31 @@ class Setup : Activity() {
             override fun onStartTrackingTouch(b: SeekBar) {}
             override fun onStopTrackingTouch(b: SeekBar) {}
         })
-        card(); label("显示位置", 18, true)
+        card(); title("显示位置")
         toggle("常驻前台", p.getBoolean("pin", true)).setOnCheckedChangeListener { _, on -> p.edit().putBoolean("pin", on).apply() }
-        label("关闭时只在普通文字框旁显示。密码框会隐藏。", 14, false)
+        caption("关闭时只在普通文字框旁显示。密码框会隐藏。")
         val parent = box
         box = LinearLayout(this); parent.addView(box)
-        val left = button("靠左") { p.edit().putBoolean("left", true).remove("horizontal").apply() }
-        val right = button("靠右") { p.edit().putBoolean("left", false).remove("horizontal").apply() }
+        val left = button("靠左") { p.edit().putBoolean("left", true).remove("horizontal").apply(); toast("已靠左") }
+        val right = button("靠右") { p.edit().putBoolean("left", false).remove("horizontal").apply(); toast("已靠右") }
         for (btn in arrayOf(left, right)) {
-            btn.gravity = Gravity.CENTER; btn.setCompoundDrawables(null, null, null, null)
-            btn.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(5), dp(3), 0) }
+            btn.layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(3), dp(8), dp(3), dp(4)) }
         }
         box = parent
-        card(); label("触控灵敏度", 18, true)
-        label("上下左右自由拖动，松手即保存位置。手指容易晃动时选防误触。", 14, false)
+        button("恢复默认位置") { p.edit().remove("horizontal").remove("left").remove("height").apply(); toast("已恢复默认位置") }
+        card(); title("触控灵敏度")
+        caption("上下左右自由拖动，松手即保存位置。手指容易晃动时选防误触。")
         val group = RadioGroup(this)
         box.addView(group)
-        arrayOf("灵敏", "标准", "防误触").forEachIndexed { i, name ->
-            group.addView(RadioButton(this).apply { id = 100 + i; text = name; minHeight = dp(48) })
-        }
+        arrayOf("灵敏", "标准", "防误触").forEachIndexed { i, name -> radio(group, 100 + i, name) }
         group.check(100 + p.getInt("touch", 1))
         group.setOnCheckedChangeListener { _, id -> p.edit().putInt("touch", id - 100).apply() }
-        button("恢复默认位置") { p.edit().remove("horizontal").remove("left").remove("height").apply() }
+    }
+
+    private fun tint(bar: SeekBar) {
+        bar.progressTintList = ColorStateList.valueOf(Palette.PRIMARY)
+        bar.thumbTintList = ColorStateList.valueOf(Palette.PRIMARY)
+        bar.progressBackgroundTintList = ColorStateList.valueOf(Palette.OUTLINE)
     }
 
     fun preview() {
@@ -361,26 +555,26 @@ class Setup : Activity() {
     }
 
     private fun checkPanel() {
-        card(); live = label(state(), 14, false)
-        if (Build.VERSION.SDK_INT >= 33) button("开启系统无障碍") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-        button("故障记录和导出") { openPanel("diagnostics") }
-        button("检查麦克风权限") {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
-                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4)
+        card(); title("当前状态")
+        live = caption(state())
+        if (Build.VERSION.SDK_INT >= 33)
+            row("系统无障碍", "在系统设置中开启「豆豆语音悬浮球」") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        micRow = row("麦克风", if (micGranted()) "✓ 已授权" else "未授权 · 点此允许") {
+            if (!micGranted()) requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 4)
             else toast("麦克风已授权")
         }
         if (Build.VERSION.SDK_INT >= 33) {
-            label("保留常用键盘，只需允许麦克风并在无障碍中开启豆豆语音悬浮球。", 14, false)
+            caption("保留常用键盘，只需允许麦克风并在无障碍中开启豆豆语音悬浮球。")
             return
         }
-        card(); label("备用语音键盘", 18, true)
-        label("请先在系统设置启用豆豆语音键盘，再选择它进行听写。", 14, false)
-        button("打开系统键盘设置") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
-        button("切换键盘") { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
+        card(); title("备用语音键盘")
+        caption("请先在系统设置启用豆豆语音键盘，再选择它进行听写。")
+        row("系统键盘设置", "启用豆豆语音键盘") { startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS)) }
+        row("切换键盘", "选择当前使用的输入法", Trail.NONE) { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
     }
 
     private fun diagnostics() {
-        card(); label("保留最近 50 条填字、失败、跳过或回退记录。只存在手机，不自动上传。", 14, false)
+        card(); caption("保留最近 50 条填字、失败、跳过或回退记录。只存在手机，不自动上传。")
         button("导出诊断 TXT") {
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
                 .putExtra(Intent.EXTRA_TITLE, "豆豆语音-诊断.txt")
@@ -416,11 +610,10 @@ class Setup : Activity() {
         TermCorrections.read(p.getString(TermCorrections.PREF, "[]") ?: "[]").toMutableList()
 
     private fun termsPanel(p: SharedPreferences) {
-        card(); label("记住一次纠错", 18, true)
-        label("保存常听错的词和正确写法。语境可填「代码，测试」等提示词，只改同一句里出现提示词的错词。留空表示精确命中就改。", 13, false)
-        label("词条保存在本机，不读取聊天记录。启用云润色时，发给润色服务的是纠错后的本次听写正文和原有个人词表。", 13, false)
+        card(); title("记住一次纠错")
+        caption("常听错的词 → 正确写法，存在本机。填了语境时，只在同一句出现提示词才改。开启 AI 润色时，润色服务收到的是纠错后的正文。")
         val rows = vertical()
-        button("新增纠错") { termEditor(p, rows, -1) }
+        button("＋ 新增纠错") { termEditor(p, rows, -1) }
         box.addView(rows); refreshTerms(p, rows)
     }
 
@@ -428,10 +621,9 @@ class Setup : Activity() {
         val parent = box
         box = rows; rows.removeAllViews()
         val entries = terms(p)
-        if (entries.isEmpty()) label("还没有纠错词条", 13, false)
+        if (entries.isEmpty()) caption("还没有纠错词条")
         else entries.forEachIndexed { i, e ->
-            button("${e.wrong} → ${e.right}") { termEditor(p, rows, i) }
-            if (e.context.isNotEmpty()) label("语境：" + e.context, 12, false)
+            row("${e.wrong} → ${e.right}", if (e.context.isNotEmpty()) "语境：" + e.context else "任何语境") { termEditor(p, rows, i) }
         }
         box = parent
     }
@@ -481,14 +673,14 @@ class Setup : Activity() {
     private inner class Picker(p: SharedPreferences) {
         val catalog = ModelCatalog(p.getString("polishProfiles", "[]") ?: "[]", p.getString("url", OC) ?: OC,
             p.getString("model", "") ?: "", p.getString("key", "") ?: "")
-        val provider = button("", ::pickProvider)
+        val provider = row("润色接口", "", run = ::pickProvider)
         val secret = field("API Key", "", true, false)
         private var generation = 0
         init {
             onEdit(secret) { generation++ }
             secret.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
-        val models = button("", ::pickModel)
+        val models = row("模型", "", run = ::pickModel)
         val hint = label("", 13, false)
         var speed: SpeedControl? = null
         var afterRender: (() -> Unit)? = null
@@ -503,9 +695,9 @@ class Setup : Activity() {
         fun render() {
             generation++; speed?.reset()
             val a = catalog.active
-            provider.text = "接口    " + ModelCatalog.name(a.url)
+            provider.note(ModelCatalog.name(a.url))
             secret.setText(a.key)
-            models.text = if (a.model.isEmpty()) "选择模型" else "模型    " + a.model
+            models.note(if (a.model.isEmpty()) "未选择 · 点此选择" else a.model)
             hint.text = if (a.key.isEmpty()) "填入该接口的 Key，再选择模型。" else "切换模型会沿用此接口的 Key。"
             afterRender?.invoke()
         }
@@ -521,7 +713,7 @@ class Setup : Activity() {
                 }.setNegativeButton("取消", null).show()
         }
 
-        private fun enter(address: Boolean) {
+        fun enter(address: Boolean) {
             val input = EditText(this@Setup).apply {
                 setSingleLine(true); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 hint = if (address) "https://example.com/v1" else "填写完整模型 ID"
@@ -582,14 +774,14 @@ class Setup : Activity() {
                     } else {
                         a.replaceOnline(ids); hint.text = "已获取 ${ids.size} 个模型"
                     }
-                    models.post { if (!isFinishing && !isDestroyed && request == generation && a === catalog.active && hasWindowFocus()) showChoices() }
+                    models.view.post { if (!isFinishing && !isDestroyed && request == generation && a === catalog.active && hasWindowFocus()) showChoices() }
                 }
             }, "model-list").start()
         }
     }
 
     private inner class SpeedControl(title: String, action: () -> Unit) {
-        val start = button(title, action)
+        val start = button(title, run = action)
         private val status = label("", 13, false).apply { visibility = View.GONE }
         private var requestThread: Thread? = null
         private val clock = Handler(Looper.getMainLooper())
@@ -641,40 +833,151 @@ class Setup : Activity() {
         })
     }
 
-    private fun apiPanel(p: SharedPreferences) {
+    /** 语音转写: provider choice, model/key, test; custom URL and vocab under 高级. */
+    private fun asrPanel(p: SharedPreferences) {
+        val savedAsr = p.getString("asr", WH) ?: WH
+        val savedKey = p.getString("ak", "") ?: ""
+        card(); title("转写方式")
+        caption("云端转写会把音频和词表发送到所选服务；本机离线不上传。")
+        val group = RadioGroup(this)
+        box.addView(group)
+        val OFFLINE = 201; val QWEN = 202; val AUDIO = 203
+        radio(group, OFFLINE, "本机离线")
+        radio(group, QWEN, "千问实时（边说边传）")
+        radio(group, AUDIO, "音频 API（录完上传，OpenAI 兼容）")
+
+        card(); title("接口")
+        val asrGroup = box
+        val am = field("转写模型", p.getString("am", "whisper-1"), false, false)
+        val ak = field("转写 API Key", savedKey, true, false)
+        val asrSpeed = SpeedControl("测试转写速度") {}
+        caption("测速使用内置合成语音，不调用麦克风或发送词表；服务商可能计费，不会保存设置。")
+
         card()
-        val clean = toggle("AI 润色", p.getBoolean("clean", false))
-        label("中文由 AI 整理；润色未完成不会自动填入。悬浮球和备用键盘只在已确认的同一输入会话，给短句带上近期最多两条整理稿作纠词参考。", 12, false)
+        val advanced = collapsible("高级", "自定义转写地址、个人词表")
+        box = advanced
+        val urlBox = vertical(); box.addView(urlBox); box = urlBox
+        val asr = field("转写 URL", savedAsr, false, false)
+        box = advanced
+        val vocab = field("个人词表：每行一个术语，随转写或润色请求发送", p.getString("vocab", ""), false, true)
+        box = base
+
+        val audio = HashMap<String, Array<String>>()
+        fun change(target: String) {
+            val old = value(asr)
+            if (old == target) return
+            if (!changedHost(savedAsr, old, savedKey, value(ak))) audio[old] = arrayOf(value(am), value(ak))
+            val saved = audio[target]
+            asr.setText(target); am.setText(saved?.get(0) ?: if (target == WH) "whisper-1" else Echo.MODEL)
+            ak.setText(saved?.get(1) ?: "")
+        }
+        val cloudOn = p.getBoolean("cloud", false)
+        group.check(if (!cloudOn) OFFLINE else if (Echo.URL == savedAsr) QWEN else AUDIO)
+        fun showCloud(on: Boolean) {
+            asrGroup.visibility = if (on) View.VISIBLE else View.GONE
+            urlBox.visibility = if (on) View.VISIBLE else View.GONE
+        }
+        showCloud(cloudOn)
+        var syncing = false
+        group.setOnCheckedChangeListener { _, id ->
+            if (syncing) return@setOnCheckedChangeListener
+            asrSpeed.reset()
+            syncing = true
+            when (id) {
+                QWEN -> change(Echo.URL)
+                AUDIO -> if (value(asr) == Echo.URL) change(WH)
+            }
+            syncing = false
+            showCloud(id != OFFLINE)
+        }
+        // A URL typed under 高级 keeps the radio honest.
+        onEdit(asr) {
+            if (syncing || group.checkedRadioButtonId == OFFLINE) return@onEdit
+            syncing = true
+            group.check(if (value(asr) == Echo.URL) QWEN else AUDIO)
+            syncing = false
+        }
+        for (input in arrayOf(asr, am, ak)) onEdit(input, asrSpeed::reset)
+        asrSpeed.start.setOnClickListener {
+            val url = value(asr); val model = value(am); val key = value(ak)
+            if (changedHost(savedAsr, url, savedKey, key)) {
+                asrSpeed.show("转写域名已变化，请填写对应的 Key。"); return@setOnClickListener
+            }
+            if (!ModelSpeed.validAsr(url, key, model)) {
+                asrSpeed.show("请检查转写地址、模型和 Key。"); return@setOnClickListener
+            }
+            asrSpeed.run(model, true) {
+                val pcm = ModelSpeed.readSample(resources.openRawResource(R.raw.model_speed_sample))
+                ModelSpeed.asr(url, key, model, pcm)
+            }
+        }
+        pinned {
+            button("保存", primary = true) {
+                val cloud = group.checkedRadioButtonId != OFFLINE
+                if (cloud && !Echo.valid(value(asr), value(am), value(ak))) {
+                    toast("请检查语音转写配置"); return@button
+                }
+                if (changedHost(savedAsr, value(asr), savedKey, value(ak))) {
+                    toast("转写域名已变化，请更换对应的 Key"); return@button
+                }
+                p.edit().putBoolean("cloud", cloud).remove(Flow.PREF)
+                    .putString("asr", value(asr)).putString("am", value(am)).putString("ak", value(ak))
+                    .putString("vocab", value(vocab)).apply()
+                finish()
+            }
+        }
+    }
+
+    /** AI 润色: toggle, provider/model/key, speed test; reasoning tier and custom endpoint under 高级. */
+    private fun polishPanel(p: SharedPreferences) {
+        card()
+        val enableEnglish = intent.getBooleanExtra("enableEnglish", false)
+        val clean = toggle("AI 润色", enableEnglish || p.getBoolean("clean", false))
+        caption("开启后，转写文字会发送到所选润色服务，按 Echo 1.5.0 方式整理；失败时填入原文并提示原因。完整句子可能提前发送，取消无法撤回已发送的文字。")
+        val outer = base
         val polishGroup = vertical()
-        box.addView(polishGroup); box = polishGroup
+        outer.addView(polishGroup)
+        base = polishGroup
+        card(); title("接口与模型")
         val picker = Picker(p)
         var prefsByModel = p.getString(PolishReasoning.PREF, "{}") ?: "{}"
-        var mode = Flow.mode(p.getString(Flow.PREF, "均衡"))
-        fun modeName(value: String) = when (value) {
-            "极速" -> "轻度整理"; "深度" -> "深度整理"; else -> "语义整理"
-        }
-        val modeButton = button("润色模式    " + modeName(mode)) {}
-        modeButton.setOnClickListener {
-            AlertDialog.Builder(this).setTitle("润色模式")
-                .setSingleChoiceItems(arrayOf("轻度整理 · 保留句式，纠错去重", "语义整理 · 理顺改口与补充", "深度整理 · 按事项整理长口述"), Flow.modes.indexOf(mode)) { dlg, i ->
-                    mode = Flow.modes[i]
-                    modeButton.text = "润色模式    " + modeName(mode)
-                    dlg.dismiss()
-                }.show()
-        }
-        val reasoning = button("") {}
-        label("仅显示已确认的模型原生档位。按模型保存，点「确认」后应用到听写。", 12, false)
-        label("润色模式对中文和非中文生效；推理档由模型支持情况决定。测速只发送内置测试文字，不发送草稿或词表。", 12, false)
-        val polishSpeed = SpeedControl("测试润色模型速度") {}
+        val polishSpeed = SpeedControl("测试润色速度") {}
+        caption("测速只发送内置测试文字，不发送草稿或词表。")
         picker.speed = polishSpeed
+
+        var translateByModel = p.getString(PolishReasoning.TRANSLATE_PREF, "{}") ?: "{}"
+
+        card()
+        val advanced = collapsible("高级", "推理档位、自定义接口地址")
+        box = advanced
+        val reasoning = row("润色推理", "") {}
+        val translateReasoning = if (BuildConfig.TRANSLATION) row("英文直译推理", "") {} else null
+        caption("仅显示已确认的模型原生档位，按模型保存。" + if (BuildConfig.TRANSLATION) "英文直译默认用模型最高原生档位。" else "")
+        row("添加兼容接口地址", "OpenAI 兼容的 HTTPS 地址", Trail.NONE) { picker.remember(); picker.enter(true) }
+        base = outer; box = base
+
         fun renderReasoning() {
             val a = picker.catalog.active
             val options = PolishReasoning.options(a.url, a.model)
             val chosen = PolishReasoning.saved(prefsByModel, a.url, a.model)
-            reasoning.isEnabled = options.size > 1
-            reasoning.text = "润色推理    " + PolishReasoning.label(chosen)
+            reasoning.enabled = options.size > 1
+            reasoning.note(PolishReasoning.label(chosen).orEmpty())
+            translateReasoning?.enabled = options.size > 1
+            translateReasoning?.note(PolishReasoning.label(PolishReasoning.savedTranslate(translateByModel, a.url, a.model)).orEmpty())
         }
-        reasoning.setOnClickListener {
+        translateReasoning?.view?.setOnClickListener {
+            val a = picker.catalog.active
+            val (model, url) = a.model to a.url
+            val options = PolishReasoning.options(url, model)
+            val labels = options.map { PolishReasoning.label(it) }.toTypedArray()
+            val selected = PolishReasoning.savedTranslate(translateByModel, url, model)
+            AlertDialog.Builder(this).setTitle("英文直译推理档位")
+                .setSingleChoiceItems(labels, options.indexOf(selected)) { dlg, idx ->
+                    translateByModel = PolishReasoning.saveTranslate(translateByModel, url, model, options[idx])
+                    dlg.dismiss(); renderReasoning()
+                }.setNegativeButton("取消", null).show()
+        }
+        reasoning.view.setOnClickListener {
             val a = picker.catalog.active
             val (model, url) = a.model to a.url
             val options = PolishReasoning.options(url, model)
@@ -697,78 +1000,22 @@ class Setup : Activity() {
             val effort = PolishReasoning.saved(prefsByModel, url, model)
             polishSpeed.run(model + " · " + PolishReasoning.label(effort), false) { ModelSpeed.polish(url, key, model, effort) }
         }
-        label("完整句子可提前润色，取消无法撤回已发送的文字。", 12, false)
         polishGroup.visibility = if (clean.isChecked) View.VISIBLE else View.GONE
         clean.setOnCheckedChangeListener { _, on -> polishSpeed.reset(); polishGroup.visibility = if (on) View.VISIBLE else View.GONE }
-        card()
-        val savedAsr = p.getString("asr", WH) ?: WH
-        val savedKey = p.getString("ak", "") ?: ""
-        val asrButton = button("语音转写    " + if (p.getBoolean("cloud", false)) {
-            if (Echo.URL == savedAsr) "千问实时" else "音频 API"
-        } else "离线") {}
-        val details = vertical().apply { visibility = View.GONE }
-        box.addView(details)
-        asrButton.setOnClickListener { details.visibility = if (details.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-        box = details
-        val cloud = toggle("云端转写", p.getBoolean("cloud", false))
-        label("千问实时上传音频和词表。兼容模式在结束后上传录音。关闭后使用本机识别。", 13, false)
-        val asrGroup = vertical()
-        box.addView(asrGroup); box = asrGroup
-        val asr = field("转写 URL", savedAsr, false, false)
-        val am = field("转写模型", p.getString("am", "whisper-1"), false, false)
-        val ak = field("转写 API Key", savedKey, true, false)
-        val audio = HashMap<String, Array<String>>()
-        fun change(target: String) {
-            val old = value(asr)
-            if (old == target) return
-            if (!changedHost(savedAsr, old, savedKey, value(ak))) audio[old] = arrayOf(value(am), value(ak))
-            val saved = audio[target]
-            asr.setText(target); am.setText(saved?.get(0) ?: if (target == WH) "whisper-1" else Echo.MODEL)
-            ak.setText(saved?.get(1) ?: "")
-        }
-        button("千问实时") { change(Echo.URL) }
-        button("OpenAI 录完转写") { change(WH) }
-        label("测速使用内置合成语音，不调用麦克风或发送词表。服务商可能计费，结果不会保存设置。", 12, false)
-        val asrSpeed = SpeedControl("测试转写模型速度") {}
-        for (input in arrayOf(asr, am, ak)) onEdit(input, asrSpeed::reset)
-        asrSpeed.start.setOnClickListener {
-            val url = value(asr); val model = value(am); val key = value(ak)
-            if (changedHost(savedAsr, url, savedKey, key)) {
-                asrSpeed.show("转写域名已变化，请填写对应的 Key。"); return@setOnClickListener
-            }
-            if (!ModelSpeed.validAsr(url, key, model)) {
-                asrSpeed.show("请检查转写地址、模型和 Key。"); return@setOnClickListener
-            }
-            asrSpeed.run(model, true) {
-                val pcm = ModelSpeed.readSample(resources.openRawResource(R.raw.model_speed_sample))
-                ModelSpeed.asr(url, key, model, pcm)
+        pinned {
+            button("保存", primary = true) {
+                picker.remember()
+                val a = picker.catalog.active
+                if (clean.isChecked && (!Net.valid(a.url) || a.model.isBlank() || a.key.isBlank())) { toast("请检查润色地址、Key 和模型"); return@button }
+                p.edit().putBoolean("clean", clean.isChecked).remove(Flow.PREF)
+                    .apply {
+                        if (!clean.isChecked || enableEnglish) putBoolean(Translate.PREF, clean.isChecked && enableEnglish)
+                        putString(PolishReasoning.TRANSLATE_PREF, translateByModel)
+                    }
+                    .putString("polishProfiles", picker.catalog.save()).putString(PolishReasoning.PREF, prefsByModel)
+                    .putString("url", a.url).putString("model", a.model).putString("key", a.key).apply()
+                finish()
             }
         }
-        asrGroup.visibility = if (cloud.isChecked) View.VISIBLE else View.GONE
-        cloud.setOnCheckedChangeListener { _, on -> asrSpeed.reset(); asrGroup.visibility = if (on) View.VISIBLE else View.GONE }
-        card()
-        val terms = button("个人词表") {}
-        val words = vertical().apply { visibility = View.GONE }
-        box.addView(words); box = words
-        terms.setOnClickListener { words.visibility = if (words.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-        val vocab = field("每行一个术语，随转写或润色请求发送", p.getString("vocab", ""), false, true)
-        box = base
-        val confirm = button("保存") {
-            picker.remember()
-            val a = picker.catalog.active
-            if (clean.isChecked && (!Net.valid(a.url) || a.model.isBlank() || a.key.isBlank())) { toast("请检查润色地址、Key 和模型"); return@button }
-            if (cloud.isChecked && !Echo.valid(value(asr), value(am), value(ak))) {
-                details.visibility = View.VISIBLE; toast("请检查语音转写配置"); return@button
-            }
-            if (changedHost(savedAsr, value(asr), savedKey, value(ak))) {
-                details.visibility = View.VISIBLE; toast("转写域名已变化，请更换对应的 Key"); return@button
-            }
-            p.edit().putBoolean("cloud", cloud.isChecked).putBoolean("clean", clean.isChecked).putString(Flow.PREF, mode)
-                .putString("asr", value(asr)).putString("am", value(am)).putString("ak", value(ak))
-                .putString("polishProfiles", picker.catalog.save()).putString(PolishReasoning.PREF, prefsByModel)
-                .putString("url", a.url).putString("model", a.model).putString("key", a.key).putString("vocab", value(vocab)).apply()
-            finish()
-        }
-        confirm.text = "确认"
     }
 }

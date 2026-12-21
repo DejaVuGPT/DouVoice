@@ -24,7 +24,7 @@ public class Transport46Smoke {
   }
   public InputStream getInputStream(){return new ByteArrayInputStream("{\"choices\":[{\"message\":{\"content\":\"请检查文件。\"}}]}".getBytes(StandardCharsets.UTF_8));}
  }
- static void run(PolishCall call)throws Exception{Net.polish("https://example.invalid/chat","mock","demo","请检查文件。","","",5000,"none",call);}
+ static void run(PolishCall call)throws Exception{Net.streamPolish("https://example.invalid/chat","mock",new org.json.JSONObject().put("model","demo"),call,5000);}
  public static void main(String[] args)throws Exception{
   URL.setURLStreamHandlerFactory(p->p.equals("https")?new URLStreamHandler(){protected URLConnection openConnection(URL u){return new Mock(u);}}:null);
   mode=1;run(new PolishCall());check(opens==2&&bodies==1);

@@ -8,8 +8,10 @@ public final class JournalSmoke {
   String report=VoiceJournal.report(data+"\n0\t777\tillicit-value\tINSERT\tTARGET_CHANGED\t999\n0\t17\tforbidden\tINSERT\tBAD_VALUE\t123","0.1.14");
   check(report.contains("鉴权失败 | 401")&&report.contains("原输入目标已变更")&&!report.contains("illicit-value")&&!report.contains("forbidden")&&!report.contains("999"));
   check(VoiceJournal.code(1000)==0&&VoiceJournal.code(12)==12);
-  check(PolishResult.finish("内容。",false,false,"",t->t).why==VoiceJournal.Reason.POLISH_OFF);
-  check(PolishResult.finish("内容。",true,true,"",t->{throw new Net.HttpError(401);}).code==401);
+  EchoPolisher.Settings s=new EchoPolisher.Settings("demo");
+  check(EchoPolish.run("内容很长一点。",false,false,null,null,s,new PolishCall(null),(b,c)->"x").why==VoiceJournal.Reason.POLISH_OFF);
+  PolishResult failed=EchoPolish.run("内容很长一点。",true,true,null,null,s,new PolishCall(null),(b,c)->{throw new Net.HttpError(401);});
+  check(failed.code==401&&failed.why==VoiceJournal.Reason.AUTH&&failed.text.equals("内容很长一点。"));
   String timed=VoiceJournal.report("0\t31\t悬浮球\tRETRY\tRETRY_ASR\t0\t125\n"
     +"0\t31\t悬浮球\tTRANSCRIBE\tCOMPLETED\t0\t226\n"
     +"0\t31\t悬浮球\tPOLISH\tTIMEOUT\t0\t315\n"

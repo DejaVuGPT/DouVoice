@@ -691,7 +691,7 @@ class Bubble : AccessibilityService() {
             "$recentEpoch:$originalWindow:$originalPackage:$originalField:$originalSession" else null
         val request = Intent(this, BubbleCapture::class.java).putExtra("task", task).putExtra("startedAt", startedAt)
             .putExtra("token", token).putExtra("bubbleSize", diameter).putExtra("y", y).putExtra("x", x)
-            .putExtra("style", PolishPlan.style(originalPackage, search)).putExtra("search", search)
+            .putExtra("app", Flow.appLabel(this, originalPackage)).putExtra("search", search)
         try {
             val card = CaptureCard(this, request)
             activeCard = card

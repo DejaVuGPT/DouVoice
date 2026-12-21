@@ -14,6 +14,15 @@
 
 `model_speed_sample.pcm` 是固定句子「你好，语音识别测速。」的合成音频。使用 [eSpeak NG 1.52.0](https://github.com/espeak-ng/espeak-ng/tree/1.52.0) 本地生成，命令为 `espeak-ng -v cmn -s 170 -w sample.wav '你好，语音识别测速。'`，再转成 16 kHz 单声道 PCM16 LE，末尾补 1 秒静音。应用仅包含生成结果，不包含 eSpeak NG 的代码、声音数据或用户录音。
 
-## Echo transcript segmentation
+## Echo v1.5.0 polishing (ported)
 
-The Kotlin Chinese chunking and seam logic is adapted from [Echo v1.5.0](https://github.com/robbin/echo/tree/v1.5.0), copyright (c) 2026 robbin, under the MIT License in `docs/ECHO-MIT.txt`. No Echo branding or media assets are included.
+Since 0.1.55-echo, DouVoice's AI polishing is a Kotlin port of [Echo v1.5.0](https://github.com/robbin/echo/tree/v1.5.0) by robbin, used under the MIT License (full text in `docs/ECHO-MIT.txt`, copyright (c) 2026 robbin). Ported from `Sources/EchoCore/`:
+
+- `Polisher.swift`: `PromptBuilder` (system prompt rules verbatim, including the English-translation rules; user prompt with `<transcript>`, `<context>`, `<recent_history>`, active app name, seam hints and the 150-character paragraph hint), `TranscriptChunker` (threshold 1800, target 850, continuation prefixes, lead-in suffixes, 130-character tail context), seam joining, concurrent chunk polishing (3 at a time), streamed request body (`stream: true`, temperature 0.1 unless reasoning is on), SSE / JSON response parsing, `finish_reason` and empty-result checks, `<transcript>` unwrapping.
+- `Vocab.swift`: vocabulary parsing and the prompt's glossary section.
+- `ContextLeakDetector.swift`: context-leak detection with one retry without context.
+- `RecentHistoryContext.swift` / `Config.swift` / `RecordingPipeline.swift`: recent-history shaping (2 entries, 180 s, 200 characters, raw ≤ 120 characters), `minCharsToPolish` 4, falling back to the transcript when polishing fails.
+
+The code is in `app/src/main/java/app/douvoice/ime/EchoPolish.kt`. No Echo branding or media assets are included.
+
+> MIT License — Copyright (c) 2026 robbin. Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND. See `docs/ECHO-MIT.txt` for the complete text.

@@ -25,7 +25,12 @@ public final class NetSmoke {
  }
  static String polish(String url,String key,String model,String raw,String vocab)throws Exception{
   java.util.List<String> levels=PolishReasoning.options(url,model);
-  return Net.polish(url,key,model,raw,vocab,"",levels.get(levels.size()-1),null,FAKE);
+  return polishWith(url,key,model,raw,vocab,levels.get(levels.size()-1),null);
+ }
+ // Echo request body over DouVoice's OkHttp request path (mock transport).
+ static String polishWith(String url,String key,String model,String raw,String vocab,String effort,Net.RetryObserver observer)throws Exception{
+  JSONObject body=EchoPolisher.buildRequestBody(new EchoPolisher.Settings(model,Vocab.parse(vocab),url,effort),raw,null);
+  return SSEChunkParser.wholeContent(Net.request(url,key,"application/json",body.toString().getBytes(StandardCharsets.UTF_8),observer,FAKE).toString());
  }
  public static void main(String[] args)throws Exception {
   check(Net.valid("https://api.deepseek.com/chat/completions"));
@@ -45,11 +50,14 @@ public final class NetSmoke {
   check(polish("https://api.deepseek.com/chat/completions","demo","deepseek-flash",raw,"Codex").equals("先别发，试一试。"));
   JSONObject body=new JSONObject(new String(payload,StandardCharsets.UTF_8));
   check(body.getJSONObject("thinking").getString("type").equals("enabled")&&body.getString("reasoning_effort").equals("max"));
-  check(body.getJSONArray("messages").getJSONObject(1).getString("content").contains(raw));
+  check(body.getJSONArray("messages").getJSONObject(1).getString("content").contains("<transcript>\n"+raw+"\n</transcript>"));
+  check(body.getBoolean("stream")&&!body.has("temperature"));
+  check(body.getJSONArray("messages").getJSONObject(0).getString("content").endsWith("个人词表与术语参考：\n常用专词与正确拼写：Codex"));
   check(!Net.CLIENT.followRedirects());
   check(polish("https://opencode.ai/inference/go/openai/v1/chat/completions","demo","sample-model",raw,"").equals("先别发，试一试。"));
   check(last.header("x-opencode-session").startsWith("ses_"));
   check(!new JSONObject(new String(payload,StandardCharsets.UTF_8)).has("reasoning_effort"));
+  check(new JSONObject(new String(payload,StandardCharsets.UTF_8)).getDouble("temperature")==0.1);
   polish("https://opencode.ai/inference/go/openai/v1/chat/completions","demo","deepseek-v4.1-flash",raw,"");
   check(new JSONObject(new String(payload,StandardCharsets.UTF_8)).getString("reasoning_effort").equals("max"));
   polish("https://example.test/v1/chat/completions","demo","deepseek-v4.1-flash",raw,"");
@@ -112,7 +120,7 @@ public final class NetSmoke {
   finally{Thread.interrupted();}
   response=new JSONObject().put("choices",new JSONArray().put(new JSONObject().put("message",new JSONObject().put("content","先别发，试一试。")))).toString();
   firstCode=503;calls=0;
-  check(Net.polish(go,"demo",Net.GO_QWEN,raw,"","",observer,FAKE).equals("先别发，试一试。"));
+  check(polishWith(go,"demo",Net.GO_QWEN,raw,"","default",observer).equals("先别发，试一试。"));
   check(calls==2&&retries[0]==1&&priorSession.equals(last.header("x-opencode-session"))&&priorBody.equals(new String(payload,StandardCharsets.UTF_8)));
   calls=0;code=502;
   try{Net.request(asr,"demo","application/json",new byte[0],observer,FAKE,12000);throw new AssertionError();}

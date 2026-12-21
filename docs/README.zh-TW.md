@@ -5,29 +5,11 @@
 
 [下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases) · [更新日誌](../CHANGELOG.md)
 
-<!-- douvoice-v055:start -->
-## 0.1.55 更新重點
+## [0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.57)
 
-- **單次聽寫不再因應用程式的固定時長而自動停止。** 可自行結束或取消；裝置、系統、可用空間、網路與轉寫服務仍可能中止或限制一次聽寫。 較長的聽寫可暫存在應用程式私有的暫存檔中，只用於本次處理，不會自動加入本機錄音列表。
-- **AI 潤飾沒有應用程式設定的固定總倒數。** 等待時可取消；連線失敗、服務額度、截斷或服務本身的逾時仍可能發生。
-- **AI 潤飾失敗時不會自動填入未整理的原文。** 應用程式會提示失敗，不會自行送出。手動關閉潤飾後使用原始轉寫是不同的情況。
-- 聽寫與語音鍵盤統一使用「潤飾模式」這個名稱。潤飾去掉口語髒話和無意義的語氣詞，保留原來的態度、重點、改口與具體意思。長稿分塊時，盡量不拆開改口或句尾的補充條件。
-- 「檢查更新」只在手動點選時查詢 [GitHub Releases](https://github.com/DejaVuGPT/DouVoice/releases)，不會自動下載或安裝。
+設定首頁可選「中文」或「中轉英」，兩個安裝包都支援。Plus 額外提供離線截圖取字，需 Android 14 以上與 ARM64。語音由所選服務轉寫，文字整理採用 Echo 1.5.0 的流程，可能將詞表和同一視窗最近的聽寫內容傳給所選模型。
 
-[查看 0.1.48 至 0.1.55 的變更](../CHANGELOG.md)
-<!-- douvoice-v055:end -->
-
-## 標準版與 Plus
-
-**0.1.55 Kotlin 社群版**分標準版與 Plus。標準版用於聽寫和本機錄音；Plus 增加雙擊截圖取字（Android 14 以上、ARM64）。兩者擇一；公開提供的安裝檔以 [Releases](https://github.com/DejaVuGPT/DouVoice/releases) 為準。
-
-
-
-**標準版** 保留聽寫、AI 潤飾與本機錄音，不內建辨識套件，也不要求截圖能力。**Plus** 供 Android 14 以上的 ARM64 手機使用，新增雙擊截圖取字，內建 [Google ML Kit 文字辨識 v2](https://developers.google.com/ml-kit/vision/text-recognition/v2/android)。套件可辨識文字區塊、行與位置；豆豆只在本機擷取中英文文字，供預覽和複製，不翻譯、不潤飾、不儲存或上傳截圖。Google 的套件可能回傳效能與使用指標，詳見[條款與隱私](https://developers.google.com/ml-kit/terms)。潤飾等候不再和錄音長度綁定。
-
-**豆豆語音是 Android AI 語音輸入法。** 開發者可以口述 Bug 重現步驟、測試結論和技術備註；也適合日常筆記與聊天，省下在手機上逐字輸入的時間。
-
-以中文口述為主，支援 AI 語音辨識。點懸浮球說話，停止後把文字填進目前的輸入欄，不更換原來的鍵盤，也不會自動送出。支援熱詞、本機專用詞更正，以及可選的雲端潤飾。
+[0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57.apk) · [0.1.57 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57-Plus.apk)
 
 ## 為什麼做這個輸入法
 

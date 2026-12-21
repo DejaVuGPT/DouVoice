@@ -91,34 +91,32 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
     private lateinit var polishCall: PolishCall
     private var polishWorker: Thread? = null
     @Volatile private var pending: AudioSession? = null
-    private var plan: PolishPlan? = null
-    private var chineseEditor: EchoChinese.Edit? = null
-    private var chineseRun = false
+    private var editor: EchoPolish.Edit? = null
+    private var settings: EchoPolisher.Settings? = null
+    private var translateSettings: EchoPolisher.Settings? = null
+    // Output is fixed by the settings snapshot taken when this recording starts.
+    private var english = false
     private var enabled = false
     private var configured = false
-    private var vocab = ""
     private lateinit var corrections: List<TermCorrections.Entry>
 
     private fun setupEditor() {
-        polishCall.mode = Flow.mode(prefs.getString(Flow.PREF, "均衡"))
         enabled = prefs.getBoolean("clean", false)
-        vocab = prefs.getString("vocab", "").orEmpty()
+        val vocab = prefs.getString("vocab", "").orEmpty()
         corrections = TermCorrections.read(prefs.getString(TermCorrections.PREF, "[]").orEmpty())
         val url = prefs.getString("url", Setup.DS).orEmpty()
         val key = prefs.getString("key", "").orEmpty()
         val model = prefs.getString("model", "").orEmpty()
         configured = Net.valid(url) && key.trim { it <= ' ' }.isNotEmpty() && model.trim { it <= ' ' }.isNotEmpty()
-        val style = intent.getStringExtra("style").orEmpty()
         val effort = PolishReasoning.saved(prefs.getString(PolishReasoning.PREF, "{}").orEmpty(), url, model)
-        if (enabled && configured) {
-            val glossary = EchoChinese.glossary(vocab,corrections)
-            chineseEditor = EchoChinese.Edit { part, recent, call ->
-                Net.polishChinese(url,key,model,part,recent,glossary,style,PolishBudget.NO_DEADLINE,effort,call)
-            }
-            plan = PolishPlan { t ->
-                Net.polish(url, key, model, t, FamiliarTerms.suggest(t, vocab), style, PolishBudget.NO_DEADLINE, effort, polishCall)
-            }
+        val words = Vocab.from(vocab, corrections)
+        settings = EchoPolisher.Settings(model, words, url, effort)
+        english = Translate.english(enabled, prefs.getBoolean(Translate.PREF, false))
+        if (english) {
+            val translateEffort = PolishReasoning.savedTranslate(prefs.getString(PolishReasoning.TRANSLATE_PREF, "{}").orEmpty(), url, model)
+            translateSettings = EchoPolisher.Settings(model, words, url, translateEffort, OutputMode.TRANSLATE_TO_ENGLISH)
         }
+        if (enabled && configured) editor = EchoPolish.Edit { body, call -> Net.streamPolish(url, key, body, call) }
     }
 
     private var retryDialog: AlertDialog? = null
@@ -144,7 +142,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         if (recording && !closed && !stopping && !failed && since > 0) {
             line.setProgress(Math.round(100 * v), true)
             val sec = (SystemClock.elapsedRealtime() - since) / 1000
-            val prefix = if (pending?.offline() == true) "断网录音  " else "录音中  "
+            val prefix = (if (pending?.offline() == true) "断网录音  " else "录音中  ")
             stage.text = prefix + (sec / 60) + ":" + (if (sec % 60 < 10) "0" else "") + sec % 60
         }
     }
@@ -223,6 +221,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             setSingleLine(true)
             text = "准备中"
             gravity = Gravity.CENTER
+            setAutoSizeTextTypeUniformWithConfiguration(10, 14, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
         }
         center.addView(stage, LinearLayout.LayoutParams(-1, dp(26)))
         line = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
@@ -322,6 +321,11 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         if (started || isFinishing) return
         started = true
         note(CAPTURE, if (overlay != null) OVERLAY_CARD else VISIBLE_CARD, 0)
+        // Echo: English mode never starts recording unless AI is on and the LLM is configured.
+        if (english && !Translate.ready(enabled, configured)) {
+            fail(EchoPolish.TRANSLATE_NOT_READY + "。也可在首页将输出语言改为中文。", TRANSLATE, POLISH_SETTINGS, 0, "polish")
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             fail("请在豆豆语音中允许麦克风", CAPTURE, MIC_PERMISSION, 0)
             return
@@ -536,53 +540,62 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         stop.isEnabled = false
         sr?.destroy()
         sr = null
-        chineseRun = EchoChinese.applies(text)
-        if (chineseRun) {
-            val editor = chineseEditor
-            if (!enabled || editor == null) {
-                finishResult(EchoChinese.run(text,enabled,editor != null,emptyList(),polishCall) { _,_,_ -> text })
+        val transcript = TermCorrections.apply(text, corrections)
+        val app = intent.getStringExtra("app")
+        val current = editor
+        if (english) {
+            val en = translateSettings ?: EchoPolisher.Settings("", mode = OutputMode.TRANSLATE_TO_ENGLISH)
+            step = TRANSLATE
+            if (!enabled || current == null) {
+                finishResult(EchoPolish.translate(transcript, enabled, false, app, en, polishCall) { _, _ -> "" })
                 return
             }
-            val recent = if (text.length <= EchoChinese.HISTORY_LIMIT) Bubble.instance?.chineseReference(token).orEmpty() else emptyList()
-            step = POLISH
-            phase("AI 润色中")
+            phase("整理中")
             val start = RunTiming.now()
             polishWorker = Thread({
                 if (!closed) {
-                    val result = EchoChinese.run(text,true,true,recent,polishCall,editor)
+                    val result = EchoPolish.translate(transcript, true, true, app, en, polishCall, current)
                     h.post { finishResult(result.timed(start)) }
                 }
-            },"chinese-polish").also { it.start() }
+            }, "echo-translate").also { it.start() }
             return
         }
-        val transcript = TermCorrections.apply(text, corrections)
-        val mode = Flow.mode(prefs.getString(Flow.PREF, "均衡"))
-        // Only short replies need a UI-thread decision. Longer drafts are cleaned on the worker.
-        val short = if (enabled && configured && mode != "深度" && transcript.length <= 128)
-            SpeechClean.clean(transcript).ifEmpty { transcript } else null
-        if (!enabled || !configured || short != null && Flow.local(short, vocab, mode)) {
-            finishResult(if (short != null) PolishResult.prepared(transcript, short, configured, vocab, mode) { it } else PolishResult.process(transcript, enabled, configured, vocab, mode) { it })
+        val config = settings ?: EchoPolisher.Settings("")
+        if (!enabled || current == null || Graphemes.count(transcript) < EchoPolisher.MIN_CHARS_TO_POLISH) {
+            finishResult(EchoPolish.run(transcript,enabled,current != null,app,null,config,polishCall) { _,_ -> "" })
             return
         }
+        val recent = Bubble.instance?.chineseReference(token)
         step = POLISH
         phase("AI 润色中")
-        val startedAt = SystemClock.elapsedRealtime()
-        val currentPlan = plan ?: return finishResult(PolishResult.finish(transcript,true,false,vocab) { it })
+        val start = RunTiming.now()
         polishWorker = Thread({
-            if (closed) return@Thread
-            val result = PolishResult.prepared(transcript, short ?: SpeechClean.clean(transcript).ifEmpty { transcript }, true, vocab, mode, currentPlan::finish)
-            h.post { finishResult(result.timed(startedAt)) }
-        }, "bubble-clean").also { it.start() }
+            if (!closed) {
+                val result = EchoPolish.run(transcript,true,true,app,recent,config,polishCall,current)
+                h.post { finishResult(result.timed(start)) }
+            }
+        },"echo-polish").also { it.start() }
     }
     private fun finishResult(result: PolishResult) {
         if (closed || isFinishing || delivered) return
-        plan?.close()
         if (::polishCall.isInitialized) polishCall.cancel()
         polishWorker?.interrupt()
         polishWorker = null
-        timing.stage(POLISH, result.why, result.code, timing.polish)
+        timing.stage(result.step(), result.why, result.code, timing.polish)
         PolishResult.publish(result.status)
         Setup.statusChanged()
+        if (!result.fill) {
+            // A failed English translation never falls back to Chinese: fill nothing, keep the transcript.
+            val unlocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
+            val raw = result.recovery
+            if (unlocked && !raw.isNullOrEmpty()) BubbleCapture.stash(raw)
+            timing.finish(result.why)
+            Toast.makeText(this, result.status + if (unlocked && !raw.isNullOrEmpty()) "。原文可回豆豆语音「复制未填入的草稿」。" else "",
+                Toast.LENGTH_LONG).show()
+            closed = true
+            finish()
+            return
+        }
         if (!PolishDelivery.autoFill(enabled,result.why)) {
             val unlocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false
             if (unlocked) BubbleCapture.stash(result.text)
@@ -593,16 +606,18 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             return
         }
 
+        // Echo notifies when it falls back to the transcript after a polish error.
+        if (enabled && !result.translate && result.why != POLISH_APPLIED && result.why != POLISH_UNCHANGED &&
+            result.why != VoiceJournal.Reason.SHORT_REPLY && result.why != VoiceJournal.Reason.POLISH_OFF)
+            Toast.makeText(this, result.status, Toast.LENGTH_SHORT).show()
         val bubble = Bubble.instance
         if (bubble != null && bubble.matches(token)) {
-            if (chineseRun && (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED))
+            if (!result.translate && (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED))
                 bubble.keepChinese(token,result.text)
-            if (!chineseRun && enabled) FamiliarTerms.learn(result.text)
             delivered = true
             val search = intent.getBooleanExtra("search", false)
-            pendingDelivery = if (chineseRun) {
-                if (result.why == POLISH_APPLIED || result.why == POLISH_UNCHANGED) EchoChinese.forInput(result.text,search) else result.text
-            } else SpeechPunctuation.forInput(result.text,search)
+            // Echo outputs its draft or the transcript unchanged. Only plain ASR output keeps DouVoice's punctuation fit.
+            pendingDelivery = if (!enabled) SpeechPunctuation.forInput(result.text,search) else result.text
         }
         if (!delivered) {
             if (getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == false)
@@ -625,7 +640,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
     private fun note(stage: VoiceJournal.Step, why: VoiceJournal.Reason, code: Int) =
         VoiceJournal.add(this, task, true, stage, why, code)
 
-    private fun fail(s: String, stage: VoiceJournal.Step, why: VoiceJournal.Reason, code: Int) {
+    private fun fail(s: String, stage: VoiceJournal.Step, why: VoiceJournal.Reason, code: Int, panel: String? = null) {
         if (closed || failed || isFinishing) return
         if (stage == TRANSCRIBE) timing.asr(why, code) else note(stage, why, code)
         timing.finish(why)
@@ -638,7 +653,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             .setPositiveButton("关闭") { _, _ -> finish() }
             .setNegativeButton("设置") { _, _ ->
                 val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-                startActivity(Intent(this, Setup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("panel", if (mic) "check" else "api"))
+                startActivity(Intent(this, Setup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("panel", if (mic) "check" else panel ?: "api"))
                 finish()
             }.setOnCancelListener { finish() }.create()
         errorDialog = error
@@ -682,7 +697,6 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         disposed = true
         if (!closed && !failed && !delivered && !transferred && ::timing.isInitialized) note(step, INTERRUPTED, 0)
         closed = true
-        plan?.close()
         if (::polishCall.isInitialized) polishCall.cancel()
         polishWorker?.interrupt()
         polishWorker = null
