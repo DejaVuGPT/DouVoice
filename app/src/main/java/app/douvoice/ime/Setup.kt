@@ -4,7 +4,6 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.*
-import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -93,7 +92,9 @@ class Setup : Activity() {
         if (Build.VERSION.SDK_INT >= 33) prefs(this).getBoolean("bubble", true) && (Bubble.instance == null || !micGranted())
         else !micGranted()
 
+    private var book:BookHome?=null
     private fun sync() {
+        if(book!=null)return
         val p = prefs(this)
         val problem = needsAction()
         permissions?.note(when {
@@ -131,8 +132,8 @@ class Setup : Activity() {
         return "系统无障碍未开启"
     }
 
-    public override fun onResume() { super.onResume(); open = WeakReference(this); sync() }
-    public override fun onPause() { if (open.get() === this) open.clear(); super.onPause() }
+    public override fun onResume() { super.onResume(); open = WeakReference(this); book?.resume(); sync() }
+    public override fun onPause() { book?.pause(); if (open.get() === this) open.clear(); super.onPause() }
     override fun onRequestPermissionsResult(request: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(request, names, results); sync()
     }
@@ -257,13 +258,13 @@ class Setup : Activity() {
         base.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(Palette.ROW_GAP) })
     }
 
-    private fun toggle(title: String, on: Boolean) = Switch(this).apply {
+    private fun toggle(title: String, on: Boolean, attach: Boolean = true) = Switch(this).apply {
         text = title; setTextColor(Palette.INK); textSize = Palette.BODY_SP.toFloat(); isChecked = on
         minHeight = dp(Palette.MIN_TOUCH); switchPadding = dp(12)
         val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
         thumbTintList = ColorStateList(states, intArrayOf(Palette.PRIMARY, Palette.SURFACE))
         trackTintList = ColorStateList(states, intArrayOf(Palette.PRIMARY_TRACK, Palette.OUTLINE))
-        box.addView(this)
+        if (attach) box.addView(this)
     }
 
     private fun radio(group: RadioGroup, id: Int, title: String) = RadioButton(this).apply {
@@ -295,10 +296,10 @@ class Setup : Activity() {
 
     private fun clip() {
         val d = BubbleCapture.recovery ?: run { toast("暂无待复制草稿"); return }
-        val c = ClipData.newPlainText("豆豆语音草稿", d)
-        c.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(c)
-        BubbleCapture.recovery = null; sync(); toast("草稿已复制")
+        if(copyVoice(this,d)) {
+            BubbleCapture.recovery = null
+            sync()
+        }
     }
 
     /** Pinned bottom bar for pages with a save action. */
@@ -309,6 +310,10 @@ class Setup : Activity() {
         box = parent
     }
 
+    override fun onSaveInstanceState(out:Bundle) {
+        book?.remember(out)
+        super.onSaveInstanceState(out)
+    }
     public override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val p = prefs(this)
@@ -338,7 +343,13 @@ class Setup : Activity() {
             root.requestApplyInsets()
         }
         box = base
-        when (intent.getStringExtra("panel")) {
+        val panel=intent.getStringExtra("panel")
+        if(panel==null || panel=="plans" || panel=="kept"){
+            root.removeAllViews()
+            book=BookHome(this,when(panel){"plans"->1;"kept"->2;else->0}).also { it.mount(root);it.restore(b) }
+            return
+        }
+        when (panel) {
             "asr" -> {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 header("语音转写"); asrPanel(p); return
@@ -414,7 +425,31 @@ class Setup : Activity() {
 
     private fun chooseLanguage(p: SharedPreferences) {
         val labels = arrayOf("中文", "中转英")
-        AlertDialog.Builder(this).setTitle("输出语言")
+        val read = toggle("翻译完成自动朗读",p.getBoolean(Translate.READ,true),false)
+        read.setOnCheckedChangeListener { _, on -> p.edit().putBoolean(Translate.READ,on).apply() }
+        val speed=TextView(this).apply { setTextColor(Palette.INK);textSize=15f }
+        fun rate(percent:Int){speed.text="朗读语速  "+Translate.rate(percent)+"×"}
+        val slider=SeekBar(this).apply {
+            max=7;progress=(p.getInt(Translate.SPEED,100)-70)/10;minimumHeight=dp(44)
+            contentDescription="朗读语速";rate(70+progress*10)
+            setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener{
+                override fun onProgressChanged(bar:SeekBar,value:Int,fromUser:Boolean){
+                    rate(70+value*10)
+                    if(fromUser)p.edit().putInt(Translate.SPEED,70+value*10).apply()
+                }
+                override fun onStartTrackingTouch(bar:SeekBar){}
+                override fun onStopTrackingTouch(bar:SeekBar){}
+            })
+        }
+        val sample=TextView(this).apply {
+            text="▶  英文语音试听";minimumHeight=dp(48);gravity=Gravity.CENTER_VERTICAL
+            setTextColor(Palette.PRIMARY);textSize=16f
+            setOnClickListener { EnglishSpeech.play(this@Setup,"Hello! This is a preview of your English voice.") }
+        }
+        val options=vertical().apply {
+            setPadding(dp(22),0,dp(22),0);addView(read);addView(speed);addView(slider);addView(sample)
+        }
+        AlertDialog.Builder(this).setTitle("输出语言").setView(options)
             .setSingleChoiceItems(labels, labels.indexOf(languageLabel(p))) { dialog, index ->
                 dialog.dismiss()
                 if (index == 1 && (!p.getBoolean("clean", false) ||
@@ -486,7 +521,7 @@ class Setup : Activity() {
         label("悬浮球大小", 14, true)
         val sizeBar = SeekBar(this).apply {
             max = BubbleRules.MAX_DIAMETER - BubbleRules.MIN_DIAMETER
-            progress = diameter - BubbleRules.MIN_DIAMETER; minHeight = dp(48)
+            progress = diameter - BubbleRules.MIN_DIAMETER; minimumHeight = dp(48)
             contentDescription = "悬浮球大小"; tint(this); box.addView(this)
         }
         sizeBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -510,7 +545,7 @@ class Setup : Activity() {
         val caption = label("透明度 $level% · 按住时自动变清晰", 14, false)
         sample.imageAlpha = Math.round(255 * BubbleRules.alpha(level))
         val bar = SeekBar(this).apply {
-            max = 80; progress = level; minHeight = dp(48)
+            max = 80; progress = level; minimumHeight = dp(48)
             contentDescription = "悬浮球透明度"; tint(this); box.addView(this)
         }
         bar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {

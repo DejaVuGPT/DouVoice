@@ -34,7 +34,7 @@ public class EchoSmoke implements WebSocket {
    check(!Echo.valid(Echo.URL,"a&b","key")&&!Echo.valid(Echo.URL,Echo.MODEL,""));
    byte[] data=new byte[6400];e.flush(data,1600,false);check(fake.bytes==0);
    e.onMessage(fake,"{\"type\":\"session.created\"}");e.flush(data,3200,false);check(fake.bytes==3200);
-   check(e.finish(data,6400).equals("一二")&&fake.bytes==6400);
+   check(e.finish(data,6400).equals("一二")&&fake.bytes==16640);
   }
   check(BubbleRules.threshold(0,9)==6&&BubbleRules.threshold(1,9)==9&&BubbleRules.threshold(2,9)==18);
   check(BubbleRules.clamp(880,48,520)==520&&BubbleRules.clamp(0,48,520)==48);

@@ -186,7 +186,9 @@ object DraftGuard {
   for (pattern in arrayOf(FIRST_THEN, DONE_THEN)) {
    val m = pattern.matcher(s)
    while (m.find()) {
-    if (m.group(1) != m.group(2) && !intersectsQuote(s, m.start(), m.end())) pairs.add(m.group(1)+":"+m.group(2))
+    val first = m.group(1) ?: continue
+    val second = m.group(2) ?: continue
+    if (first != second && !intersectsQuote(s, m.start(), m.end())) pairs.add("$first:$second")
    }
   }
   return pairs

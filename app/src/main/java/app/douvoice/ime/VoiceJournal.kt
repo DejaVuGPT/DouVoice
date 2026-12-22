@@ -11,14 +11,14 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 object VoiceJournal {
-    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT, RESTORE, WRITE, TRANSLATE }
+    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT, RESTORE, WRITE, TRANSLATE, STORAGE, SPEECH }
     enum class Reason {
         OVERLAY_CARD, VISIBLE_CARD, CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
         ASR_OFFLINE_ERROR, ASR_FAILED, EMPTY_TRANSCRIPT, TIMEOUT, NETWORK, RECONNECTING, RETRY_EXPIRED,
         COMPLETED, POLISH_APPLIED, RETRY_ASR, RETRY_POLISH, POLISH_OFF, SHORT_REPLY, POLISH_SETTINGS,
         POLISH_UNCHANGED, POLISH_UNCHANGED_ROUGH, EMPTY_RESPONSE, AUTH, NOT_FOUND, LIMIT, HTTP, RESPONSE, GUARDED_NUMBER,
         CANCELLED, INTERRUPTED, TARGET_CHANGED, TARGET_UNAVAILABLE, INPUT_REJECTED, WINDOW_PENDING,
-        WRITE_REQUESTED, WRITE_CONFIRMED, WRITE_EMPTY, POLISH_INCOMPLETE
+        WRITE_REQUESTED, WRITE_CONFIRMED, WRITE_EMPTY, POLISH_INCOMPLETE, STORAGE_FAILURE, VOICE_UNAVAILABLE, SPEECH_FAILURE
     }
 
     private val next = AtomicLong(System.currentTimeMillis())
@@ -34,28 +34,42 @@ object VoiceJournal {
             429 -> Reason.LIMIT
             else -> Reason.HTTP
         }
+        is Net.IncompletePolish -> Reason.POLISH_INCOMPLETE
+        is EchoPolishError -> Reason.RESPONSE
         is SocketTimeoutException -> Reason.TIMEOUT
         is IOException -> Reason.NETWORK
         else -> Reason.RESPONSE
     }
     @JvmStatic fun code(e: Exception): Int = if (e is Net.HttpError) code(e.code) else 0
 
+    internal fun localFailure(c:Context,reason:Reason) {
+        val step=if(reason==Reason.STORAGE_FAILURE) Step.STORAGE else Step.SPEECH
+        add(c,task(),false,step,reason,0)
+    }
+
     @JvmStatic @JvmOverloads
     fun add(c: Context, id: Long, bubble: Boolean, step: Step, reason: Reason?, n: Int, elapsed: Long = -1) =
         synchronized(VoiceJournal::class.java) {
             if (id <= 0 || reason == null) return@synchronized
             val p = prefs(c)
-            val row = "${System.currentTimeMillis()}\t$id\t${if (bubble) "悬浮球" else "键盘"}\t${step.name}\t${reason.name}\t${code(n)}" +
+            val entry=when(step){Step.STORAGE,Step.SPEECH->"本机";else->if(bubble)"悬浮球" else "键盘"}
+            val row = "${System.currentTimeMillis()}\t$id\t$entry\t${step.name}\t${reason.name}\t${code(n)}" +
                 (if (elapsed < 0) "" else "\t$elapsed")
             p.edit().putString("events", append(row, p.getString("events", "").orEmpty())).apply()
         }
 
     @JvmStatic
-    fun append(row: String, old: String): String = buildString {
+    fun append(row: String, old: String): String = buildString(row.length+old.length+1) {
         append(row)
-        if (old.isNotEmpty()) old.split('\n').dropLastWhile { it.isEmpty() }.take(CAP - 1).forEach {
-            append('\n').append(it)
+        var end = old.length
+        while (end>0 && old[end-1]=='\n') end--
+        var at = -1
+        for (i in 1 until CAP) {
+            at = old.indexOf('\n',at+1)
+            if (at<0 || at>=end) break
+            if (i==CAP-1) end=at
         }
+        if (end>0) append('\n').append(old,0,end)
     }
 
     @JvmStatic fun clear(c: Context) = synchronized(VoiceJournal::class.java) {
@@ -66,7 +80,8 @@ object VoiceJournal {
         val version = try {
             c.packageManager.getPackageInfo(c.packageName, 0).versionName?.takeIf { it.isNotEmpty() } ?: BuildConfig.VERSION_NAME
         } catch (_: PackageManager.NameNotFoundException) { BuildConfig.VERSION_NAME }
-        return report(prefs(c).getString("events", "").orEmpty(), version)
+        return report(prefs(c).getString("events", "").orEmpty(),
+            "$version (${BuildConfig.VERSION_CODE}) · "+(if(BuildConfig.FLAVOR=="ocr")"Plus" else "常规")+" · Android API "+android.os.Build.VERSION.SDK_INT)
     }
 
     @JvmStatic fun polishSummary(events: String): String {
@@ -126,12 +141,15 @@ object VoiceJournal {
             try {
                 val step = Step.valueOf(cols[3])
                 val reason = Reason.valueOf(cols[4])
-                append(format.format(Date(cols[0].toLong()))).append(" | ").append(cols[1].toLong()).append(" | ")
-                    .append(if (cols[2] == "悬浮球") "悬浮球" else "键盘").append(" | ")
-                    .append(label(step)).append(" | ").append(label(step, reason))
+                val stamp=cols[0].toLong()
+                val task=cols[1].toLong()
                 val n = code(cols[5].toInt())
-                if (cols.size == 7) append(" | ").append(if (n == 0) "–" else n).append(" | ")
-                    .append(maxOf(0L, cols[6].toLong())).append(" ms")
+                val elapsed=if(cols.size==7)maxOf(0L,cols[6].toLong()) else null
+                append(format.format(Date(stamp))).append(" | ").append(task).append(" | ")
+                    .append(when(cols[2]){"悬浮球"->"悬浮球";"本机"->"本机";else->"键盘"}).append(" | ")
+                    .append(label(step)).append(" | ").append(label(step, reason))
+                if (elapsed!=null) append(" | ").append(if (n == 0) "–" else n).append(" | ")
+                    .append(elapsed).append(" ms")
                 else if (n != 0) append(" | ").append(n)
                 append('\n')
             } catch (_: IllegalArgumentException) {}
@@ -143,6 +161,7 @@ object VoiceJournal {
         Step.RESTORE -> "恢复输入框"; Step.WRITE -> "提交文字"
         Step.CONNECT -> "润色建立连接"; Step.RESPONSE_WAIT -> "润色发送至响应头"
         Step.RETRY -> "网络重试"; Step.TOTAL -> "全流程"; Step.INSERT -> "填字"
+        Step.STORAGE -> "记录存储"; Step.SPEECH -> "英文朗读"
         Step.TRANSLATE -> "英文直译"
     }
 
@@ -167,6 +186,9 @@ object VoiceJournal {
     }
 
     @JvmStatic fun label(r: Reason): String = when (r) {
+        Reason.STORAGE_FAILURE -> "语音记录读写失败"
+        Reason.VOICE_UNAVAILABLE -> "英语语音或引擎不可用"
+        Reason.SPEECH_FAILURE -> "朗读播放失败"
         Reason.OVERLAY_CARD -> "原输入窗口悬浮录音"
         Reason.VISIBLE_CARD -> "前台兼容录音"
         Reason.COMPLETED -> "完成"; Reason.POLISH_APPLIED -> "AI 润色完成"

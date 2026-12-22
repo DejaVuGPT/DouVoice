@@ -30,7 +30,7 @@ object Net {
             else response
         }.build()
 
-    internal val LONG_ASR: OkHttpClient = CLIENT.newBuilder().readTimeout(0,TimeUnit.MILLISECONDS).build()
+    internal val LONG_ASR: OkHttpClient = CLIENT.newBuilder().readTimeout(120,TimeUnit.SECONDS).build()
 
     fun interface RetryObserver { fun onRetry(elapsedMs: Long) }
 
@@ -261,41 +261,43 @@ object Net {
         }
     }
 
-    /** Echo `SSELineBuffer` + `consumeSSE`: split on LF only, drop a trailing CR, stop at [DONE]. */
+    /** Accept explicit completion only. EOF during a delta stream is not a successful draft. */
     @JvmStatic @Throws(IOException::class)
     fun readSse(input: InputStream, call: PolishCall? = null): String {
         val collected = StringBuilder()
         val pending = ByteArrayOutputStream()
-        val buffer = ByteArray(4096)
-        fun line(): String {
-            var b = pending.toByteArray()
-            if (b.isNotEmpty() && b[b.size - 1] == 0x0D.toByte()) b = b.copyOf(b.size - 1)
+        val buffer = ByteArray(8192)
+        fun consume(): Boolean {
+            val event = SSEChunkParser.parse(pending.toString("UTF-8"))
             pending.reset()
-            return String(b, Charsets.UTF_8)
-        }
-        while (true) {
-            val count = input.read(buffer)
-            if (count == -1) break
-            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            call?.checkOpen()
-            for (i in 0 until count) {
-                if (buffer[i] == 0x0A.toByte()) {
-                    when (val ev = SSEChunkParser.parse(line())) {
-                        is SSEChunkParser.Event.Delta -> {
-                            collected.append(ev.text)
-                            if (collected.length > 262144) throw IOException("Large result")
-                        }
-                        is SSEChunkParser.Event.Done -> return collected.toString()
-                        else -> {}
-                    }
-                } else pending.write(buffer[i].toInt())
+            return when(event) {
+                is SSEChunkParser.Event.Delta -> {
+                    if (event.text.length > 262144 - collected.length) throw IOException("Large result")
+                    collected.append(event.text)
+                    event.terminal
+                }
+                SSEChunkParser.Event.Done -> true
+                SSEChunkParser.Event.Ignore -> false
             }
         }
-        if (pending.size() > 0) {
-            val ev = SSEChunkParser.parse(line())
-            if (ev is SSEChunkParser.Event.Delta) collected.append(ev.text)
+        while (true) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            call?.checkOpen()
+            val count = input.read(buffer)
+            if (count == -1) break
+            var start = 0
+            for (i in 0 until count) {
+                if (buffer[i] == 10.toByte()) {
+                    pending.write(buffer,start,i-start)
+                    if(consume()) return collected.toString()
+                    start=i+1
+                }
+            }
+            pending.write(buffer,start,count-start)
+            if (pending.size()>2*1024*1024) throw IOException("Large stream event")
         }
-        return collected.toString()
+        if(pending.size()>0 && consume()) return collected.toString()
+        throw IncompletePolish()
     }
 
     /** Model speed test: one Echo polish request of the built-in sample, no vocab or history. */

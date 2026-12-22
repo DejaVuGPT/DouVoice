@@ -49,6 +49,7 @@ class ScreenTextActivity : Activity() {
         }
 
         @JvmStatic fun recognize(context: Context, shot: AccessibilityService.ScreenshotResult, callback: Result) {
+            if(android.os.Build.VERSION.SDK_INT<34){callback.finish(null,"截屏取字需要 Android 14");return}
             val frame = try {
                 shot.hardwareBuffer.use { buffer ->
                     Bitmap.wrapHardwareBuffer(buffer, shot.colorSpace)?.let { hardware ->
@@ -91,6 +92,7 @@ class ScreenTextActivity : Activity() {
 
     public override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        if(android.os.Build.VERSION.SDK_INT<34){finish();return}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         setFinishOnTouchOutside(false)
         request = intent.getIntExtra("request", -1)

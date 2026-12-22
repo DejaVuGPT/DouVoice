@@ -35,7 +35,14 @@ internal object Graphemes {
         }
         return out
     }
-    fun count(s: String): Int = if (s.isEmpty()) 0 else split(s).size
+    fun count(s: String, limit: Int = Int.MAX_VALUE): Int {
+        if (s.isEmpty()) return 0
+        val boundaries = BreakIterator.getCharacterInstance(Locale.ROOT)
+        boundaries.setText(s)
+        var n = 0
+        while (n < limit && boundaries.next() != BreakIterator.DONE) n++
+        return n
+    }
     fun first(s: String): Int = s.codePointAt(0)
     private val NEWLINES = setOf(0x0A, 0x0B, 0x0C, 0x0D, 0x85, 0x2028, 0x2029)
     fun isNewline(g: String) = g.isNotEmpty() && first(g) in NEWLINES
@@ -250,6 +257,17 @@ object TranscriptChunker {
 /** Echo `Vocab`: one term per line, `错词 -> 正确词` mappings; comments start with # or //. */
 class Vocab(val terms: List<String> = emptyList(), val mappings: List<Pair<String, String>> = emptyList()) {
     val isEmpty: Boolean get() = terms.isEmpty() && mappings.isEmpty()
+
+    @JvmOverloads fun asrCorpusText(limit: Int = 4000): String = buildString {
+        var used = 0
+        for (term in terms) {
+            val size = Graphemes.count(term) + if (isEmpty()) 0 else 2
+            if (used + size > limit) break
+            if (isNotEmpty()) append(", ")
+            append(term)
+            used += size
+        }
+    }
 
     /** Localize only the labels; both modes use the same ordered glossary data. */
     fun llmPromptSection(mode: OutputMode = OutputMode.POLISH): String {
@@ -572,14 +590,14 @@ class ContextLeakDetector(chunk: TranscriptChunk, recentHistory: String?) {
 open class EchoPolishError(message: String) : IOException(message) {
     class ContextLeak : EchoPolishError("检测到疑似上下文重复，已丢弃模型输出")
     class EmptyResponse : EchoPolishError("LLM 接口未返回有效文本")
-    class ServiceError(summary: String) : EchoPolishError("LLM 接口报错：$summary")
+    class ServiceError : EchoPolishError("模型服务返回错误，请检查配置或稍后再试")
     private companion object { private const val serialVersionUID = 1L }
 }
 
 /** Echo `SSEChunkParser`: OpenAI-compatible streamed or whole chat completion payloads. */
 object SSEChunkParser {
     sealed class Event {
-        data class Delta(val text: String) : Event()
+        data class Delta(val text: String, val terminal:Boolean=false) : Event()
         object Done : Event()
         object Ignore : Event()
     }
@@ -588,9 +606,8 @@ object SSEChunkParser {
     @JvmStatic fun firstChoice(payload: String): JSONObject? {
         val json = try { JSONObject(payload) } catch (_: Exception) { throw EchoPolishError.EmptyResponse() }
         if (json.has("error") && !json.isNull("error")) {
-            val error = json.opt("error")
-            val summary = (error as? JSONObject)?.optString("message")?.takeIf { it.isNotBlank() } ?: error?.toString().orEmpty()
-            throw EchoPolishError.ServiceError(Net.trimTo(summary, 200))
+            // A gateway may echo request headers or dictated text. Never propagate the payload.
+            throw EchoPolishError.ServiceError()
         }
         val choices = json.optJSONArray("choices") ?: return null
         val first = choices.optJSONObject(0) ?: return null
@@ -610,14 +627,15 @@ object SSEChunkParser {
         if (payload == "[DONE]") return Event.Done
         if (payload.isEmpty()) return Event.Ignore
         val first = firstChoice(payload) ?: return Event.Ignore
-        val delta = first.optJSONObject("delta")
-        if (delta != null && delta.opt("content") is String) {
-            val content = delta.getString("content")
-            return if (content.isEmpty()) Event.Ignore else Event.Delta(content)
+        val terminal = first.optString("finish_reason") == "stop"
+        val delta = first.optJSONObject("delta")?.opt("content") as? String
+        val whole = first.optJSONObject("message")?.opt("content") as? String
+        return when {
+            !delta.isNullOrEmpty() -> Event.Delta(delta, terminal)
+            whole != null -> Event.Delta(whole, true)
+            terminal -> Event.Done
+            else -> Event.Ignore
         }
-        val message = first.optJSONObject("message")
-        if (message != null && message.opt("content") is String) return Event.Delta(message.getString("content"))
-        return Event.Ignore
     }
 
     /** A whole (non-SSE) JSON chat completion. */
@@ -680,7 +698,7 @@ object EchoPolisher {
         call.checkOpen()
         val trimmed = rawTranscript.trim()
         if (trimmed.isEmpty()) return Result("", true, 1)
-        if (settings.mode == OutputMode.POLISH && Graphemes.count(trimmed) < MIN_CHARS_TO_POLISH)
+        if (settings.mode == OutputMode.POLISH && Graphemes.count(trimmed,4) < MIN_CHARS_TO_POLISH)
             return Result(trimmed, true, 1)
 
         val chunks = TranscriptChunker.split(trimmed, CHUNK_THRESHOLD, CHUNK_TARGET)
@@ -777,11 +795,11 @@ internal object EchoPolish {
                        settings: EchoPolisher.Settings, call: PolishCall, edit: Edit): PolishResult {
         val trimmed = raw.trim()
         if (!enabled) return PolishResult(raw, "未启用润色 · 转写原文", VoiceJournal.Reason.POLISH_OFF, 0)
-        if (trimmed.isEmpty() || Graphemes.count(trimmed) < EchoPolisher.MIN_CHARS_TO_POLISH)
+        if (trimmed.isEmpty() || Graphemes.count(trimmed,4) < EchoPolisher.MIN_CHARS_TO_POLISH)
             return PolishResult(trimmed.ifEmpty { raw }, "短句未送 AI · 转写原文", VoiceJournal.Reason.SHORT_REPLY, 0)
         if (!configured) return PolishResult(raw, "润色配置不完整 · 已填入转写原文", VoiceJournal.Reason.POLISH_SETTINGS, 0)
         // Echo passes recent history only for a short single dictation in the same window session.
-        val history = if (Graphemes.count(trimmed) <= EchoPolisher.RECENT_RAW_LIMIT) recent else null
+        val history = if (Graphemes.count(trimmed,EchoPolisher.RECENT_RAW_LIMIT+1) <= EchoPolisher.RECENT_RAW_LIMIT) recent else null
         return try {
             val result = EchoPolisher.polish(trimmed, activeApp, history, settings, call) { body, c -> edit.send(body, c) }
             if (result.skipped) PolishResult(result.text, "短句未送 AI · 转写原文", VoiceJournal.Reason.SHORT_REPLY, 0)

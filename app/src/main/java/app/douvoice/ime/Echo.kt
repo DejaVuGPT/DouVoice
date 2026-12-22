@@ -13,8 +13,21 @@ import org.json.*
 
 class Echo @JvmOverloads constructor(key: String, model: String, @JvmField val vocab: String, factory: WebSocket.Factory = Net.CLIENT) : WebSocketListener(), Closeable {
     @JvmField val ready = CountDownLatch(1)
+    @Volatile private var progress=0L
+    internal var finishIdleMs=15000L
     @JvmField val done = CountDownLatch(1)
     @JvmField val text = StringBuilder()
+    private var partial = ""
+    private var stash = ""
+    private var partialId = ""
+    private fun complete(value: String) {
+        val segment = value.trim().ifEmpty { (partial + stash).trim() }
+        partial = ""; stash = ""; partialId = ""
+        if (segment.isEmpty()) return
+        fun latin(c: Char?) = c != null && (c in 'A'..'Z' || c in 'a'..'z')
+        if (latin(text.lastOrNull()) && latin(segment.first())) text.append(' ')
+        text.append(segment)
+    }
     @JvmField val seen: MutableSet<String> = HashSet()
     class Rejected : IOException()
     @JvmField @Volatile var preview: Consumer<String>? = null
@@ -39,9 +52,9 @@ class Echo @JvmOverloads constructor(key: String, model: String, @JvmField val v
             val session = JSONObject().put("modalities", JSONArray().put("text"))
                 .put("input_audio_format", "pcm").put("sample_rate", 16000)
                 .put("turn_detection", JSONObject().put("type", "server_vad").put("threshold", 0.2).put("silence_duration_ms", 800))
-            val trimmed = words.trim { it <= ' ' }
+            val trimmed = Vocab.parse(words).asrCorpusText()
             if (trimmed.isNotEmpty()) session.put("input_audio_transcription", JSONObject().put("corpus",
-                JSONObject().put("text", Net.trimTo(trimmed, 3000))))
+                JSONObject().put("text", trimmed)))
             return event("session.update").put("session", session)
         }
     }
@@ -69,18 +82,36 @@ class Echo @JvmOverloads constructor(key: String, model: String, @JvmField val v
     override fun onMessage(webSocket: WebSocket, text: String) {
         try {
             val message = JSONObject(text)
+            if (message.getString("type").startsWith("conversation.item.input_audio_transcription.")) progress++
             when (message.getString("type")) {
                 "session.created" -> if (!webSocket.send(update(vocab).toString())) throw IOException()
                 "session.updated" -> ready.countDown()
+                "conversation.item.input_audio_transcription.text",
+                "conversation.item.input_audio_transcription.delta" -> {
+                    val id = message.optString("item_id", "")
+                    if (id !in seen) {
+                        if (id.isNotEmpty() && partialId.isNotEmpty() && partialId != id) {
+                            partial = ""; stash = ""
+                        }
+                        if (id.isNotEmpty()) partialId = id
+                        if (message.getString("type").endsWith(".delta")) partial += message.getString("delta")
+                        else { partial = message.getString("text"); stash = message.optString("stash","") }
+                    }
+                }
                 "conversation.item.input_audio_transcription.completed" -> {
                     val id = message.optString("item_id", "")
                     if (id.isEmpty() || seen.add(id)) {
-                        this.text.append(message.getString("transcript"))
+                        val final = message.getString("transcript")
+                        if (id.isNotEmpty() && partialId.isNotEmpty() && id != partialId) {
+                            val keep = Triple(partial,stash,partialId)
+                            if (final.isNotBlank()) complete(final)
+                            partial = keep.first; stash = keep.second; partialId = keep.third
+                        } else complete(final)
                         val callback = preview
                         if (!finishing) callback?.accept(this.text.toString())
                     }
                 }
-                "session.finished" -> if (finishing) done.countDown() else fail(IOException("early finish"))
+                "session.finished" -> if (finishing) { complete(""); done.countDown() } else fail(IOException("early finish"))
                 "error", "conversation.item.input_audio_transcription.failed" -> fail(Rejected())
             }
         } catch (e: Exception) {
@@ -111,8 +142,17 @@ class Echo @JvmOverloads constructor(key: String, model: String, @JvmField val v
     internal fun finishFrom(length: Int, read: (Int, Int) -> ByteArray): String {
         flushFrom(length, true, read)
         finishing = true
+        // 320 ms of PCM16 silence, queued immediately without delaying the UI.
+        val tail = Base64.getEncoder().encodeToString(ByteArray(10240))
+        if (!socket.send(event("input_audio_buffer.append").put("audio",tail).toString())) throw IOException("ASR tail rejected")
         if (!socket.send(event("session.finish").toString())) throw IOException("ASR connection closed")
-        done.await()
+        // Only bound the final acknowledgement. Recording itself has no timer.
+        var last=progress
+        while (!done.await(finishIdleMs,TimeUnit.MILLISECONDS)) {
+            val next=progress
+            if(last==next) throw SocketTimeoutException("ASR final response stalled")
+            last=next
+        }
         failure?.let { throw it }
         return text.toString().trim { it <= ' ' }
     }

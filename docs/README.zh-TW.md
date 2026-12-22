@@ -5,11 +5,15 @@
 
 [下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases) · [更新日誌](../CHANGELOG.md)
 
-## [0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.57)
+## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
 
-設定首頁可選「中文」或「中轉英」，兩個安裝包都支援。Plus 額外提供離線截圖取字，需 Android 14 以上與 ARM64。語音由所選服務轉寫，文字整理採用 Echo 1.5.0 的流程，可能將詞表和同一視窗最近的聽寫內容傳給所選模型。
+兩個 APK 沿用原社群版套件名稱及簽章，Android 版本碼 67。只需選一個直接更新，不必解除安裝或清除資料。如系統提示新安裝或簽章衝突，請取消。Plus 提供 Android 14+ ARM64 離線截圖取字。私用版為不同通路，不能直接覆蓋。
 
-[0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57.apk) · [0.1.57 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57-Plus.apk)
+**0.1.57–0.1.62：** 0.1.58 優化千問即時轉寫並新增選用英文朗讀；0.1.59 新增本機語音文字歷史、搜尋與工作計畫；0.1.60 先儲存原稿再潤飾，改進安全復原，並支援歷史重新潤飾、翻譯及朗讀；0.1.61 新增中文預覽、雙語卡片、預設英文朗讀及語速調整；0.1.62 不採用中斷的半句結果、統一模型設定並縮減 Plus 資源。英文朗讀採用系統已安裝的離線語音，不附語音包。
+
+聽寫文字儲存在本機（普通記錄最多 100 條，長期保留及計畫可保留更久），敏感文字請自行刪除。應用程式不會自動傳送聊天訊息。兩個 APK 各通過 31 組回歸測試及模擬器從 0.1.57 及 0.1.61 覆蓋更新；本版尚未在實體手機測試。
+
+[0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62.apk) · [0.1.62 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62-Plus.apk)
 
 ## 為什麼做這個輸入法
 
@@ -23,7 +27,7 @@
 
 ## 參考細節與常見問題
 
-**Echo** 提供了邊錄邊轉寫、可分開選擇潤飾模型，以及在辨識和潤飾使用詞表的流程參考。短暫斷線時只使用本次留在記憶體裡的音訊重試，不長期歸檔錄音。[Echo 技術設計](https://github.com/robbin/echo/blob/main/docs/design.md)
+**Echo** 提供了邊錄邊轉寫、可分開選擇潤飾模型，以及在辨識和潤飾使用詞表的流程參考。短暫斷線時只使用本次留在記憶體裡的音訊重試，完成的聽寫文字會儲存在本機；主動儲存的錄音由使用者另行管理。[Echo 技術設計](https://github.com/robbin/echo/blob/main/docs/design.md)
 
 **Wispr Flow** 啟發了在不換鍵盤的情況下使用懸浮球、口頭改口、口吃整理、斷句與個人詞庫。豆豆語音只填草稿，不讀取其他應用程式的聊天來學詞，也不做跨裝置同步。[懸浮球](https://docs.wisprflow.ai/articles/2809924024-Android-Download-%26-Installation-Guide) · [智慧格式與改口](https://docs.wisprflow.ai/articles/5373093536-How-do-I-use-Smart-Formatting-%26-Backtrack)
 

@@ -37,7 +37,7 @@ class RecoverySmoke{
      try{a.result();throw new AssertionError();}catch(IOException expected){}
      ok(a.size==b.length&&a.result(true).equals("一二"));
     }else ok(a.result().equals("一二"));
-    ok(Arrays.equals(b,end.data.toByteArray())&&list.isEmpty());
+    ok(Arrays.equals(Arrays.copyOf(b,b.length+10240),end.data.toByteArray())&&list.isEmpty());
    }
    ok(a.closed);
   }
@@ -57,7 +57,11 @@ class RecoverySmoke{
     ok(session.result().equals("一二\n一二"));
     ok(chunks.size()==2);
     ByteArrayOutputStream replay=new ByteArrayOutputStream();
-    for(Socket item:chunks)item.data.writeTo(replay);
+    for(Socket item:chunks){
+     byte[] pcm=item.data.toByteArray(); int n=pcm.length-10240;
+     ok(n>0 && Arrays.equals(new byte[10240],Arrays.copyOfRange(pcm,n,pcm.length)));
+     replay.write(pcm,0,n);
+    }
     ok(Arrays.equals(recording,replay.toByteArray()));
    }
    try(java.util.stream.Stream<java.nio.file.Path> files=java.nio.file.Files.list(temp)){ok(files.count()==0);}

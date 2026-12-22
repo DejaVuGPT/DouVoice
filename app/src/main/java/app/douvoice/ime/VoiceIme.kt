@@ -55,6 +55,8 @@ class VoiceIme : InputMethodService() {
     private lateinit var config: SessionConfig
     private var polishCall: PolishCall? = null
     /** Locked at start from the persistent 默认输出英文 switch. */
+    private var draftRow:VoiceBook.Draft?=null
+    private var originalSpeech=""
     private var english = false
 
     override fun onCreateInputView(): View {
@@ -85,7 +87,7 @@ class VoiceIme : InputMethodService() {
         box.addView(bar)
         addAction(bar, "切换键盘") { getSystemService(InputMethodManager::class.java)?.showInputMethodPicker() }
         cancel = addAction(bar, "取消") { interrupt("已取消", CANCELLED) }
-        addAction(bar, "设置") { startActivity(Intent(this, Setup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        addAction(bar, "设置") { startActivity(Intent(this, Setup::class.java).putExtra("panel","settings").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         render(if (allowed()) "点一下开始说话，说完再点" else "当前输入框不支持语音")
         return box
     }
@@ -161,6 +163,7 @@ class VoiceIme : InputMethodService() {
 
     private fun interrupt(message: String, reason: VoiceJournal.Reason) {
         if (state != IDLE) {
+            if(reason==CANCELLED) VoiceBook.discard(this,draftRow)
             if (state == WAIT) timing.asr(reason, 0)
             else timing.stage(if (state == PROCESS) (if (english) TRANSLATE else POLISH) else CAPTURE, reason, 0, if (state == PROCESS) timing.polish else -1L)
             timing.finish(reason)
@@ -168,6 +171,8 @@ class VoiceIme : InputMethodService() {
         invalidate(message)
     }
     private fun invalidate(message: String) {
+        draftRow=null
+        originalSpeech=""
         ++seq
         capture = false
         cloudAudio?.close()
@@ -193,6 +198,7 @@ class VoiceIme : InputMethodService() {
         invalidate(message)
     }
     private fun start() {
+        EnglishSpeech.stop()
         if (!allowed()) return
         task = VoiceJournal.task()
         timing = RunTiming(this, task, false, RunTiming.now())
@@ -214,11 +220,9 @@ class VoiceIme : InputMethodService() {
             render("请先设置语音转写 API 地址和模型")
             return
         }
-        english = Translate.english(p.getBoolean("clean", false), p.getBoolean(Translate.PREF, false))
+        english = p.english
         if (english) {
-            val url = p.getString("url", Setup.DS)
-            val ready = Translate.ready(p.getBoolean("clean", false), Net.valid(url) &&
-                p.getString("key", "").isNotBlank() && p.getString("model", "").isNotBlank())
+            val ready = Translate.ready(p.enabled,p.configured)
             if (!ready) {
                 note(TRANSLATE, POLISH_SETTINGS, 0)
                 timing.finish(POLISH_SETTINGS)
@@ -291,7 +295,9 @@ class VoiceIme : InputMethodService() {
         try {
             val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (min <= 0) throw IOException()
-            val input = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(6400, min))
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                throw SecurityException("Microphone permission revoked")
+            val input = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(12800, min))
             rec = input
             if (job != seq) return
             if (!capture) {
@@ -304,7 +310,7 @@ class VoiceIme : InputMethodService() {
                 snapshot.audio(cacheDir).use { session ->
                     cloudAudio = session
                     if (job != seq) return
-                    val frame = ByteArray(1600)
+                    val frame = ByteArray(1280)
                     while (job == seq && capture) {
                         val n = input.read(frame, 0, frame.size)
                         if (n <= 0) throw IOException()
@@ -352,61 +358,40 @@ class VoiceIme : InputMethodService() {
             fail(job, "没听到有效文字，请重试", TRANSCRIBE, EMPTY_TRANSCRIPT, 0)
             return
         }
+        originalSpeech=text
+        draftRow=VoiceBook.begin(this,text)
         timing.asr(COMPLETED, 0)
         timing.polish = RunTiming.now()
         val p = config
-        val corrections = TermCorrections.read(p.getString(TermCorrections.PREF, "[]").orEmpty())
-        val enabled = p.getBoolean("clean", false)
-        val url = p.getString("url", Setup.DS).orEmpty()
-        val key = p.getString("key", "").orEmpty()
-        val model = p.getString("model", "").orEmpty()
-        val vocab = p.getString("vocab", "").orEmpty()
-        val configured = Net.valid(url) && key.trim { it <= ' ' }.isNotEmpty() && model.trim { it <= ' ' }.isNotEmpty()
-        val transcript = TermCorrections.apply(text, corrections)
-        val effort = PolishReasoning.saved(p.getString(PolishReasoning.PREF, "{}").orEmpty(),url,model)
-        val settings = EchoPolisher.Settings(model, Vocab.from(vocab, corrections), url, effort)
+        val transcript = p.prepare(text)
         val app = Flow.appLabel(this, currentInputEditorInfo?.packageName)
         val call = PolishCall(timing)
-        if (english) {
-            val translateEffort = PolishReasoning.savedTranslate(p.getString(PolishReasoning.TRANSLATE_PREF, "{}").orEmpty(), url, model)
-            val en = EchoPolisher.Settings(model, Vocab.from(vocab, corrections), url, translateEffort, OutputMode.TRANSLATE_TO_ENGLISH)
-            if (!enabled || !configured) {
-                finishPolish(job, EchoPolish.translate(transcript, enabled, configured, app, en, call) { _, _ -> "" })
-                return
-            }
-            state = PROCESS
-            render("英文直译中…")
-            val start = RunTiming.now()
-            polishCall = call
-            polishRequest = worker.submit {
-                if (job != seq) return@submit
-                val result = EchoPolish.translate(transcript, true, true, app, en, call) { body, child ->
-                    Net.streamPolish(url, key, body, child)
-                }
-                main.post { finishPolish(job, result.timed(start)) }
-            }
-            return
-        }
-        if (!enabled || !configured || Graphemes.count(transcript) < EchoPolisher.MIN_CHARS_TO_POLISH) {
-            finishPolish(job,EchoPolish.run(transcript,enabled,configured,app,null,settings,call) { _,_ -> "" })
+        if (!p.needsModel(transcript)) {
+            finishPolish(job,p.process(transcript,app,null,call))
             return
         }
         state = PROCESS
-        render("AI 润色中…")
+        render(if(english) "英文直译中…" else "AI 润色中…")
         val start = RunTiming.now()
-        val history = chineseRecent.read(chineseKey(job),start)
+        val history = if(english) null else chineseRecent.read(chineseKey(job),start)
         polishCall = call
         polishRequest = worker.submit {
             if (job != seq) return@submit
-            val result = EchoPolish.run(transcript,true,true,app,history,settings,call) { body, child ->
-                Net.streamPolish(url,key,body,child)
-            }
+            val result = p.process(transcript,app,history,call)
             main.post { finishPolish(job,result.timed(start)) }
         }
     }
 
     private fun finishPolish(job: Int, result: PolishResult) {
         if (!active(job)) return
+        if(result.translate && result.fill) {
+            timing.translatedFrom=originalSpeech
+            if(Translate.shouldRead(config.getBoolean(Translate.READ,true),result.translate,result.fill))
+                EnglishSpeech.enqueue(this,result.text)
+        }
+        VoiceBook.complete(this,draftRow,originalSpeech,result)
+        draftRow=null
+        originalSpeech=""
         timing.stage(result.step(), result.why, result.code, timing.polish)
         PolishResult.publish(result.status)
         Setup.statusChanged()

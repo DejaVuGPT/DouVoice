@@ -13,7 +13,14 @@ object Flow {
         return try {
             val pm = ctx.packageManager
             pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString().ifBlank { pkg }
-        } catch (_: Exception) { pkg }
+        } catch (_: Exception) {
+            when(pkg) {
+                "com.tencent.mm" -> "微信"
+                "com.tencent.wework" -> "企业微信"
+                "com.tencent.mobileqq" -> "QQ"
+                else -> pkg
+            }
+        }
     }
     @JvmStatic fun inserted(length: Int, start: Int, end: Int, text: CharSequence?, value: String): Boolean {
         if (text == null || start !in 0..length || end !in start..length) return false

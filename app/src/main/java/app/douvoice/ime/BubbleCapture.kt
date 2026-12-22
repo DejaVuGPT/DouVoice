@@ -91,33 +91,10 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
     private lateinit var polishCall: PolishCall
     private var polishWorker: Thread? = null
     @Volatile private var pending: AudioSession? = null
-    private var editor: EchoPolish.Edit? = null
-    private var settings: EchoPolisher.Settings? = null
-    private var translateSettings: EchoPolisher.Settings? = null
-    // Output is fixed by the settings snapshot taken when this recording starts.
-    private var english = false
-    private var enabled = false
-    private var configured = false
-    private lateinit var corrections: List<TermCorrections.Entry>
-
-    private fun setupEditor() {
-        enabled = prefs.getBoolean("clean", false)
-        val vocab = prefs.getString("vocab", "").orEmpty()
-        corrections = TermCorrections.read(prefs.getString(TermCorrections.PREF, "[]").orEmpty())
-        val url = prefs.getString("url", Setup.DS).orEmpty()
-        val key = prefs.getString("key", "").orEmpty()
-        val model = prefs.getString("model", "").orEmpty()
-        configured = Net.valid(url) && key.trim { it <= ' ' }.isNotEmpty() && model.trim { it <= ' ' }.isNotEmpty()
-        val effort = PolishReasoning.saved(prefs.getString(PolishReasoning.PREF, "{}").orEmpty(), url, model)
-        val words = Vocab.from(vocab, corrections)
-        settings = EchoPolisher.Settings(model, words, url, effort)
-        english = Translate.english(enabled, prefs.getBoolean(Translate.PREF, false))
-        if (english) {
-            val translateEffort = PolishReasoning.savedTranslate(prefs.getString(PolishReasoning.TRANSLATE_PREF, "{}").orEmpty(), url, model)
-            translateSettings = EchoPolisher.Settings(model, words, url, translateEffort, OutputMode.TRANSLATE_TO_ENGLISH)
-        }
-        if (enabled && configured) editor = EchoPolish.Edit { body, call -> Net.streamPolish(url, key, body, call) }
-    }
+    private var draftRow:VoiceBook.Draft?=null
+    private var originalSpeech=""
+    private val english get() = prefs.english
+    private val enabled get() = prefs.enabled
 
     private var retryDialog: AlertDialog? = null
     private fun releaseAudio() {
@@ -193,6 +170,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         cancel = action("×", "取消", 0x00223244).apply {
             setOnClickListener {
                 note(step, CANCELLED, 0)
+                VoiceBook.discard(this@CaptureCard,draftRow)
                 timing.finish(CANCELLED)
                 if (::polishCall.isInitialized) polishCall.cancel()
                 closed = true
@@ -263,7 +241,6 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         }
         prefs = SessionConfig(Setup.prefs(this).all)
         polishCall = PolishCall(timing)
-        setupEditor()
     }
 
     private inner class CardDrag(private val card: Window, private val width: Int, private val height: Int) : View.OnTouchListener {
@@ -322,7 +299,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         started = true
         note(CAPTURE, if (overlay != null) OVERLAY_CARD else VISIBLE_CARD, 0)
         // Echo: English mode never starts recording unless AI is on and the LLM is configured.
-        if (english && !Translate.ready(enabled, configured)) {
+        if (english && !Translate.ready(enabled, prefs.configured)) {
             fail(EchoPolish.TRANSLATE_NOT_READY + "。也可在首页将输出语言改为中文。", TRANSLATE, POLISH_SETTINGS, 0, "polish")
             return
         }
@@ -405,7 +382,9 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         try {
             val min = AudioRecord.getMinBufferSize(16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
             if (min <= 0) throw IOException()
-            val input = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 6400))
+            if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                throw SecurityException("Microphone permission revoked")
+            val input = AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, 16000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(min, 12800))
             audio = input
             if (closed) return
             input.startRecording()
@@ -418,7 +397,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
                 return
             }
 
-            val frame = ByteArray(1600)
+            val frame = ByteArray(1280)
             while (!closed && recording) {
                 val n = input.read(frame, 0, frame.size)
                 if (n <= 0) throw IOException()
@@ -533,6 +512,8 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             fail("没听到有效文字", TRANSCRIBE, EMPTY_TRANSCRIPT, 0)
             return
         }
+        originalSpeech=text
+        draftRow=VoiceBook.begin(this,text)
         timing.asr(COMPLETED, 0)
         timing.polish = RunTiming.now()
         recording = false
@@ -540,47 +521,36 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         stop.isEnabled = false
         sr?.destroy()
         sr = null
-        val transcript = TermCorrections.apply(text, corrections)
+        val transcript = prefs.prepare(text)
         val app = intent.getStringExtra("app")
-        val current = editor
-        if (english) {
-            val en = translateSettings ?: EchoPolisher.Settings("", mode = OutputMode.TRANSLATE_TO_ENGLISH)
-            step = TRANSLATE
-            if (!enabled || current == null) {
-                finishResult(EchoPolish.translate(transcript, enabled, false, app, en, polishCall) { _, _ -> "" })
-                return
-            }
-            phase("整理中")
-            val start = RunTiming.now()
-            polishWorker = Thread({
-                if (!closed) {
-                    val result = EchoPolish.translate(transcript, true, true, app, en, polishCall, current)
-                    h.post { finishResult(result.timed(start)) }
-                }
-            }, "echo-translate").also { it.start() }
+        if (!prefs.needsModel(transcript)) {
+            finishResult(prefs.process(transcript,app,null,polishCall))
             return
         }
-        val config = settings ?: EchoPolisher.Settings("")
-        if (!enabled || current == null || Graphemes.count(transcript) < EchoPolisher.MIN_CHARS_TO_POLISH) {
-            finishResult(EchoPolish.run(transcript,enabled,current != null,app,null,config,polishCall) { _,_ -> "" })
-            return
-        }
-        val recent = Bubble.instance?.chineseReference(token)
-        step = POLISH
-        phase("AI 润色中")
+        val recent = if(english) null else Bubble.instance?.chineseReference(token)
+        step = if(english) TRANSLATE else POLISH
+        phase(if(english) "翻译中" else "AI 润色中")
         val start = RunTiming.now()
         polishWorker = Thread({
             if (!closed) {
-                val result = EchoPolish.run(transcript,true,true,app,recent,config,polishCall,current)
+                val result = prefs.process(transcript,app,recent,polishCall)
                 h.post { finishResult(result.timed(start)) }
             }
-        },"echo-polish").also { it.start() }
+        },"voice-polish").also { it.start() }
     }
     private fun finishResult(result: PolishResult) {
         if (closed || isFinishing || delivered) return
         if (::polishCall.isInitialized) polishCall.cancel()
         polishWorker?.interrupt()
         polishWorker = null
+        if(result.translate && result.fill) {
+            timing.translatedFrom=originalSpeech
+            if(Translate.shouldRead(prefs.getBoolean(Translate.READ,true),result.translate,result.fill))
+                EnglishSpeech.enqueue(this,result.text)
+        }
+        VoiceBook.complete(this,draftRow,originalSpeech,result)
+        draftRow=null
+        originalSpeech=""
         timing.stage(result.step(), result.why, result.code, timing.polish)
         PolishResult.publish(result.status)
         Setup.statusChanged()

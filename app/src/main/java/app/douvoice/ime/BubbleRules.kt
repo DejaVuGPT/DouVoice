@@ -21,6 +21,7 @@ object BubbleRules {
     @JvmStatic fun waitForEditor(sameWindow:Boolean, conflicting:Boolean, tries:Int, total:Int) =
         sameWindow && !conflicting && tries < 15 && total < 40
     @JvmStatic fun waitForTap(available:Boolean, enabled:Boolean) = available && enabled
+    @JvmStatic fun unchanged(before:String?,now:CharSequence?) = before==null || (now!=null && before.contentEquals(now))
     @JvmStatic fun verifyAgain(blank:Boolean, current:Boolean, pass:Int) = blank && current && pass == 0
     // A separate dp preference keeps the previous small/medium/large selection on upgrade.
     @JvmStatic fun diameter(savedDp: Int, legacySize: Int) = when {

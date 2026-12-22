@@ -4,11 +4,15 @@
 
 [Descargar el APK de la comunidad (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Registro de cambios (chino)](../CHANGELOG.md)
 
-## [0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.57)
+## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
 
-Elige chino o traducción del chino al inglés en la pantalla principal de ajustes. Ambas opciones están en los dos APK. Plus añade OCR local en Android 14+ ARM64. El servicio elegido transcribe el audio. La edición sigue Echo 1.5.0 y puede enviar términos y dictados recientes de la misma ventana al modelo elegido.
+Ambos APK usan el identificador y el certificado originales de la comunidad, con código de versión 67. Instala solo uno como actualización; no desinstales ni borres los datos. Si Android indica una instalación nueva o una firma incompatible, cancela. Plus añade OCR local en Android 14+ ARM64. Las versiones privadas tienen otra identidad.
 
-[0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57.apk) · [0.1.57 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57-Plus.apk)
+**0.1.57–0.1.62:** 0.1.58 mejora la transcripción en tiempo real de Qwen y añade lectura en inglés opcional; 0.1.59 incorpora historial local, búsqueda y planes de trabajo; 0.1.60 guarda el original antes de corregirlo, refuerza la recuperación y añade revisión, traducción y lectura del historial; 0.1.61 ofrece vista previa, tarjetas bilingües, lectura automática en inglés y ajuste de velocidad; 0.1.62 rechaza resultados incompletos, unifica la configuración y reduce los recursos de Plus. La lectura usa el motor de voz del sistema, sin paquete de voz incluido.
+
+Los dictados terminados se guardan localmente (100 registros normales; los conservados y los planes pueden durar más). Borra los textos sensibles cuando convenga. No se envían mensajes automáticamente. Cada APK supera 31 grupos de pruebas locales y la actualización desde 0.1.57 y 0.1.61 en emulador; falta validar esta versión en teléfonos reales.
+
+[0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62.apk) · [0.1.62 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62-Plus.apk)
 
 ## Por qué lo hice
 
@@ -22,7 +26,7 @@ Abre el proyecto en Android Studio con JDK 17, Android SDK 35 y Gradle 8.11.1. E
 
 ## Referencias y problemas habituales
 
-**Echo** inspiró la transcripción de Qwen durante la grabación, la revisión opcional por separado y el vocabulario en ambas etapas. DouVoice puede reintentar con el audio de la sesión que siga en memoria, sin guardar un archivo de grabaciones a largo plazo. [Diseño de Echo](https://github.com/robbin/echo/blob/main/docs/design.md)
+**Echo** inspiró la transcripción de Qwen durante la grabación, la revisión opcional por separado y el vocabulario en ambas etapas. DouVoice puede reintentar con el audio de la sesión que siga en memoria, y guarda texto de dictados completados en el dispositivo; las grabaciones guardadas se administran por separado. [Diseño de Echo](https://github.com/robbin/echo/blob/main/docs/design.md)
 
 **Wispr Flow** inspiró el botón flotante sin cambiar de teclado, la eliminación de muletillas, las rectificaciones al hablar y el diccionario personal. DouVoice solo inserta borradores; no observa ediciones de otras aplicaciones ni sincroniza el diccionario. [Botón flotante](https://docs.wisprflow.ai/articles/2809924024-Android-Download-%26-Installation-Guide) · [Formato y rectificaciones](https://docs.wisprflow.ai/articles/5373093536-How-do-I-use-Smart-Formatting-%26-Backtrack)
 

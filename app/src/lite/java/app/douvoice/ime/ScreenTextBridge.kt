@@ -10,7 +10,7 @@ object ScreenTextBridge {
     @JvmStatic fun previewing() = false
     @JvmStatic fun open(context: Context, value: String): Unit = throw IllegalStateException()
     @JvmStatic fun recognize(context: Context, shot: ScreenshotResult, result: Result) {
-        shot.hardwareBuffer.close()
+        if(android.os.Build.VERSION.SDK_INT>=30) shot.hardwareBuffer.close()
         result.finish(null, "轻量版不包含截屏取字")
     }
 }

@@ -4,11 +4,15 @@
 
 [Tải APK cộng đồng (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Nhật ký thay đổi (tiếng Trung)](../CHANGELOG.md)
 
-## [0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.57)
+## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
 
-Chọn tiếng Trung hoặc dịch từ tiếng Trung sang tiếng Anh ở trang cài đặt chính. Cả hai APK đều hỗ trợ hai chế độ. Plus có OCR ngoại tuyến trên Android 14+ ARM64. Dịch vụ đã chọn nhận dạng giọng nói. Quy trình chỉnh văn bản dựa trên Echo 1.5.0 có thể gửi thuật ngữ và lời đọc gần đây trong cùng cửa sổ đến mô hình đã chọn.
+Hai APK dùng chung mã ứng dụng, chữ ký cộng đồng ban đầu và mã phiên bản Android 67. Chỉ cài một bản dưới dạng cập nhật; không gỡ ứng dụng hoặc xóa dữ liệu. Nếu Android báo cài mới hay chữ ký khác, hãy hủy. Plus bổ sung OCR ngoại tuyến trên Android 14+ ARM64. Bản thử nghiệm riêng có định danh khác.
 
-[0.1.57](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57.apk) · [0.1.57 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.57/DouVoice-0.1.57-Plus.apk)
+**0.1.57–0.1.62:** 0.1.58 cải thiện nhận dạng Qwen theo thời gian thực và thêm tùy chọn đọc tiếng Anh; 0.1.59 thêm lịch sử nội bộ, tìm kiếm và kế hoạch công việc; 0.1.60 lưu bản gốc trước khi chỉnh sửa, tăng độ an toàn khi khôi phục và thêm chỉnh sửa, dịch, đọc lịch sử; 0.1.61 thêm xem trước, thẻ song ngữ, đọc tiếng Anh tự động và chỉnh tốc độ; 0.1.62 loại bỏ kết quả truyền dở, thống nhất cấu hình và giảm dung lượng Plus. Đọc tiếng Anh sử dụng giọng nói đã cài trên hệ thống, không kèm gói giọng nói.
+
+Nội dung đã đọc được lưu trên thiết bị (100 mục thường; mục giữ lại và kế hoạch có thể lưu lâu hơn). Xóa nội dung nhạy cảm khi cần. Ứng dụng không tự gửi tin nhắn. Hai APK đều vượt qua 31 nhóm kiểm tra nội bộ và cập nhật từ 0.1.57 và 0.1.61 trên máy ảo; bản này chưa được kiểm tra trên điện thoại thật.
+
+[0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62.apk) · [0.1.62 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62-Plus.apk)
 
 ## Vì sao tôi làm ứng dụng này
 
