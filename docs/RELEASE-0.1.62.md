@@ -3,7 +3,11 @@
 | [豆豆语音 0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62.apk) · 约 0.86 MiB | 中文听写、AI 润色、中译英与朗读、历史、计划、本地录音。 |
 | [豆豆语音 0.1.62 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62-Plus.apk) · 约 15.65 MiB | 包含标准版功能，另有 Google ML Kit 离线截屏取字（Android 14+、ARM64）。 |
 
-**两个 APK 只需选择一个。** 都是社区包名 `app.douvoice.ime.community`、原社区发布签名，版本码由 0.1.57 的 62 提升至 67。直接在原应用上点系统的「更新」，保留 API 配置和已有应用数据，不需要卸载、不新建另一个图标。若系统提示新安装、签名冲突或版本降级，请取消；包名或签名不同的自用版不能直接覆盖。标准版与 Plus 也不能同时安装。Android 13+ 可用悬浮球，Android 9–12 可用备用语音键盘。
+**两个 APK 只需选择一个。** 都是社区包名 `app.douvoice.ime.community`、原社区发布签名，版本码由 0.1.57 的 62 提升至 67。从 GitHub Releases 手动下载新版 APK，打开安装包后在 Android 系统安装提示中点击「更新」，保留 API 配置和已有应用数据，不需要卸载、不新建另一个图标。若系统提示新安装、签名冲突或版本降级，请取消；包名或签名不同的自用版不能直接覆盖。标准版与 Plus 也不能同时安装。Android 13+ 可用悬浮球，Android 9–12 可用备用语音键盘。
+
+### 如何升级
+
+应用设置中的「版本更新」仅用于检查新版本，不会自动下载或安装。请点击「GitHub Releases」打开发布页，下载与你原应用对应的新版 APK，再打开下载的文件，由 Android 系统执行覆盖更新。无需卸载原应用或清除数据。系统提示「新安装」或签名不匹配时，请取消。
 
 ## 重大更新
 
@@ -28,4 +32,4 @@
 - 两包各通过 31 组本地回归；SQLite 合成记录检查通过，完整 Android Lint 两版均无错误、仍有警告。Android 15 ARM64 模拟器验证 0.1.61 → 0.1.62 原位更新及权限保留。另用 Android 15 ARM64 模拟器实测 0.1.57 标准版及 Plus 直接覆盖安装对应 0.1.62，首次安装时间与麦克风授权保留。早期版本只在一台 Lenovo Motorola（moto）手机试用过；本版尚未在实体手机或真实云模型上完成测试，不宣称识别或网络延迟提升。
 - 此为个人开源项目，按作者自身使用习惯和需求迭代。欢迎反馈问题，不承诺固定更新周期或修复时限。
 
-[下载与校验](https://github.com/DejaVuGPT/DouVoice/releases) · [完整更新日志](https://github.com/DejaVuGPT/DouVoice/blob/v0.1.62/CHANGELOG.md) · [API 配置](https://github.com/DejaVuGPT/DouVoice/blob/v0.1.62/docs/API-SETUP.md)
+[下载与校验](https://github.com/DejaVuGPT/DouVoice/releases) · [完整更新日志](https://github.com/DejaVuGPT/DouVoice/blob/main/CHANGELOG.md) · [API 配置](https://github.com/DejaVuGPT/DouVoice/blob/main/docs/API-SETUP.md)

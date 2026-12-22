@@ -5,7 +5,17 @@
 
 [下載社群版 APK（Releases）](https://github.com/DejaVuGPT/DouVoice/releases) · [更新日誌](../CHANGELOG.md)
 
+## 六大核心功能
+1. 懸浮球 AI 語音輸入
+2. 中文轉英文及英文朗讀
+3. 長按 3 秒開啟本機錄音
+4. 語音轉寫與歷史記錄
+5. 由語音記錄生成工作計畫和備忘錄
+6. 雙擊截圖與離線 OCR 取字（Plus 版）
+
 ## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
+
+**如何更新：** 應用程式內僅檢查新版本，不會自動下載或安裝。開啟 GitHub Releases，手動下載相應 APK，再以 Android 安裝程式覆蓋更新。無需解除安裝或清除資料。
 
 兩個 APK 沿用原社群版套件名稱及簽章，Android 版本碼 67。只需選一個直接更新，不必解除安裝或清除資料。如系統提示新安裝或簽章衝突，請取消。Plus 提供 Android 14+ ARM64 離線截圖取字。私用版為不同通路，不能直接覆蓋。
 

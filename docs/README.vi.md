@@ -4,7 +4,17 @@
 
 [Tải APK cộng đồng (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Nhật ký thay đổi (tiếng Trung)](../CHANGELOG.md)
 
+## Sáu tính năng chính
+1. Nhập giọng nói AI bằng nút nổi
+2. Dịch tiếng Trung sang tiếng Anh và đọc tiếng Anh
+3. Nhấn giữ 3 giây để ghi âm cục bộ
+4. Chuyển lời nói thành văn bản và lịch sử
+5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
+6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
+
 ## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
+
+**Cập nhật:** ứng dụng chỉ kiểm tra phiên bản mới. Mở GitHub Releases, tải APK phù hợp rồi mở tệp để cập nhật bằng trình cài đặt Android. Không gỡ ứng dụng hay xóa dữ liệu.
 
 Hai APK dùng chung mã ứng dụng, chữ ký cộng đồng ban đầu và mã phiên bản Android 67. Chỉ cài một bản dưới dạng cập nhật; không gỡ ứng dụng hoặc xóa dữ liệu. Nếu Android báo cài mới hay chữ ký khác, hãy hủy. Plus bổ sung OCR ngoại tuyến trên Android 14+ ARM64. Bản thử nghiệm riêng có định danh khác.
 

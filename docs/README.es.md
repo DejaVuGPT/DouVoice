@@ -4,7 +4,17 @@
 
 [Descargar el APK de la comunidad (Releases)](https://github.com/DejaVuGPT/DouVoice/releases) · [Registro de cambios (chino)](../CHANGELOG.md)
 
+## Seis funciones principales
+1. Entrada de voz con IA y botón flotante
+2. Traducción del chino al inglés y lectura en inglés
+3. Pulsación de 3 segundos para grabación local
+4. Transcripción e historial
+5. Planes y notas a partir de registros de voz
+6. Doble toque para captura y OCR local (Plus)
+
 ## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
+
+**Actualización:** la opción de la aplicación solo comprueba versiones. Abre GitHub Releases, descarga el APK correspondiente y ábrelo para actualizar con el instalador de Android. No desinstales ni borres los datos.
 
 Ambos APK usan el identificador y el certificado originales de la comunidad, con código de versión 67. Instala solo uno como actualización; no desinstales ni borres los datos. Si Android indica una instalación nueva o una firma incompatible, cancela. Plus añade OCR local en Android 14+ ARM64. Las versiones privadas tienen otra identidad.
 

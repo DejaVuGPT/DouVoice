@@ -4,6 +4,15 @@
 
 豆豆语音是一款 Android AI 语音输入法。点一下悬浮球，说完点 ✓，文字会填进原输入框。你可以接着用原来的键盘修改，豆豆不会自动发送。
 
+## 六大核心功能
+
+1. 悬浮球 AI 语音输入
+2. 中文转英文及英文朗读
+3. 长按 3 秒开启本地录音
+4. 语音转写与历史记录
+5. 语音记录生成工作计划和备忘录
+6. 双击截屏与离线 OCR 取字（Plus 版）
+
 ## 最新版 0.1.62
 
 | 安装包 | 适用场景 |
@@ -11,9 +20,13 @@
 | [豆豆语音 0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62.apk) · 约 0.86 MiB | 中文听写、AI 润色、中译英与朗读、历史、计划、本地录音。 |
 | [豆豆语音 0.1.62 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.62/DouVoice-0.1.62-Plus.apk) · 约 15.65 MiB | 包含标准版功能，另有 Google ML Kit 离线截屏取字（Android 14+、ARM64）。 |
 
-**两个 APK 只需选择一个。** 都是社区包名 `app.douvoice.ime.community`、原社区发布签名，版本码由 0.1.57 的 62 提升至 67。直接在原应用上点系统的「更新」，保留 API 配置和已有应用数据，不需要卸载、不新建另一个图标。若系统提示新安装、签名冲突或版本降级，请取消；包名或签名不同的自用版不能直接覆盖。标准版与 Plus 也不能同时安装。Android 13+ 可用悬浮球，Android 9–12 可用备用语音键盘。
+**两个 APK 只需选择一个。** 都是社区包名 `app.douvoice.ime.community`、原社区发布签名，版本码由 0.1.57 的 62 提升至 67。从 GitHub Releases 手动下载新版 APK，打开安装包后在 Android 系统安装提示中点击「更新」，保留 API 配置和已有应用数据，不需要卸载、不新建另一个图标。若系统提示新安装、签名冲突或版本降级，请取消；包名或签名不同的自用版不能直接覆盖。标准版与 Plus 也不能同时安装。Android 13+ 可用悬浮球，Android 9–12 可用备用语音键盘。
 
 [GitHub Releases（全部版本及 SHA-256 校验）](https://github.com/DejaVuGPT/DouVoice/releases) · [0.1.62 完整更新](docs/RELEASE-0.1.62.md) · [历史更新日志](CHANGELOG.md) · [接口配置](docs/API-SETUP.md)
+
+### 如何升级
+
+应用设置中的「版本更新」仅用于检查新版本，不会自动下载或安装。请点击「GitHub Releases」打开发布页，下载与你原应用对应的新版 APK，再打开下载的文件，由 Android 系统执行覆盖更新。无需卸载原应用或清除数据。系统提示「新安装」或签名不匹配时，请取消。
 
 ## 重大更新
 
