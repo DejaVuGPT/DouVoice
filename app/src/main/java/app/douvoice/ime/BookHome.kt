@@ -117,14 +117,14 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
             .setNegativeButton("取消"){d,_->d.cancel()}.setOnCancelListener{if(modelCall===call){modelCall=null;progress=null};call.cancel()}.show()
         progress=dialog
         Thread {
-            val r=session.process(n.body,null,null,call,en)
+            val r=session.process(if(en) n.body else n.raw.ifBlank { n.body },null,null,call,en)
             handler.post {
                 if(alive())dialog.dismiss()
                 if(!live || !alive() || modelCall!==call)return@post
                 modelCall=null
                 progress=null
                 if(!r.fill || (!en && r.why!=VoiceJournal.Reason.POLISH_APPLIED)){
-                    Toast.makeText(c,if(r.fill)r.status else "翻译未完成，原文已保留",Toast.LENGTH_LONG).show()
+                    Toast.makeText(c,if(r.fill)r.status else if(en) "翻译未完成，原文已保留" else "润色未完成，原文已保留",Toast.LENGTH_LONG).show()
                     return@post
                 }
                 val preview=AlertDialog.Builder(c).setTitle(if(en)"英文译文" else "润色结果").setMessage(r.text)

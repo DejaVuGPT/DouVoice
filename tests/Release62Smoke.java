@@ -25,7 +25,7 @@ public class Release62Smoke {
   check(c.getConfigured() && c.needsModel("今天开会",false) && !c.needsModel("你好",false) && c.needsModel("好",true));
   String journal="";
   for(int i=0;i<5000;i++) journal=VoiceJournal.append(""+i,journal);
-  String[] entries=journal.split("\n");check(entries.length==50&&entries[49].equals("4950"));
+  String[] entries=journal.split("\n");check(entries.length==1000&&entries[999].equals("4000"));
   check(!VoiceJournal.report("0\t8888\t悬浮球\tINSERT\tWRITE_EMPTY\t0\tbad","x").contains("8888"));
   System.out.println("PASS split UTF-8, final delta, stream EOF, bounded event, upstream redaction, model gating, journal rollover");
  }

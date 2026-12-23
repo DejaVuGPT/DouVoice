@@ -75,6 +75,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
     @Volatile private var closed = false
     @Volatile private var recording = false
     @Volatile private var stopping = false
+    @Volatile private var manualStopAt=0L
     private var started = false
     private var processing = false
     private var delivered = false
@@ -368,6 +369,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
     }
     private fun endRecording() {
         if (closed || stopping || !recording) return
+        manualStopAt=Net.monotonicMs()
         timing.startAsr()
         stopping = true
         recording = false
@@ -389,8 +391,10 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             if (closed) return
             input.startRecording()
             if (input.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException()
+            val gap=CaptureGap(Net.monotonicMs())
             val session = prefs.audio(cacheDir)
             session.retryObserver = Net.RetryObserver { ms -> timing.retry(true, ms) }
+            session.linkObserver={ex-> timing.stage(VoiceJournal.Step.ASR_LINK,VoiceJournal.from(ex),VoiceJournal.code(ex),-1)}
             pending = session
             if (closed) {
                 session.close()
@@ -399,8 +403,13 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
 
             val frame = ByteArray(1280)
             while (!closed && recording) {
-                val n = input.read(frame, 0, frame.size)
-                if (n <= 0) throw IOException()
+                val n = input.read(frame, 0, frame.size, AudioRecord.READ_NON_BLOCKING)
+                if(closed) return
+                if(gap.observe(if(!recording && manualStopAt>0) manualStopAt else Net.monotonicMs(),n)) {
+                    val saved=session.saveInterrupted(java.io.File(filesDir,"recordings"))
+                    h.post { fail(if(saved) "采集中断，录音已保存到本地录音" else "采集中断，未取得可保存音频", CAPTURE, CAPTURE_LOST, 0) }; return
+                }
+                if(n==0) {Thread.sleep(15);continue}
                 if (closed) return
                 if (session.size == 0L) {
                     if (service != null && Build.VERSION.SDK_INT >= 29 && input.activeRecordingConfiguration?.isClientSilenced == true)
@@ -413,8 +422,12 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             }
             input.stop()
             input.release()
-            audio = null
-            if (closed) return
+            audio=null
+            if(closed) return
+            if(manualStopAt>0 && gap.observe(manualStopAt,0)) {
+                val saved=session.saveInterrupted(java.io.File(filesDir,"recordings"))
+                h.post { fail(if(saved) "采集中断，录音已保存" else "采集中断",CAPTURE,CAPTURE_LOST,0) };return
+            }
             h.post(::endRecording)
             if (session.size == 0L) {
                 h.post { fail("录音太短，请重试", CAPTURE, TOO_SHORT, 0) }
@@ -426,7 +439,10 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
                 audio?.let { runCatching { it.stop() }; it.release() }
                 audio = null
                 h.post { if (!closed) foregroundFallback() }
-            } else if (!closed) h.post { fail("没有成功录音。请检查麦克风权限或关闭正在录音的应用。", CAPTURE, MIC_FAILED, 0) }
+            } else if (!closed) {
+                val saved=pending?.saveInterrupted(java.io.File(filesDir,"recordings"))==true
+                h.post { fail(if(saved) "录音中断，已保留音频" else "没有成功录音。请检查麦克风权限或关闭正在录音的应用。", CAPTURE, MIC_FAILED, 0) }
+            }
         } finally {
             audio?.let {
                 try { it.stop() } catch (_: Exception) {}
@@ -452,10 +468,13 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
                 }
             }
         } catch (ex: Exception) {
+            val saved=if(!closed && session===pending && !AudioSession.transientFailure(ex)) session.saveInterrupted(java.io.File(filesDir,"recordings")) else false
             h.post {
                 if (closed || isFinishing || session !== pending) return@post
                 if (AudioSession.transientFailure(ex)) offerRetry(ex, !manual)
-                else fail(VoiceErrors.api(ex), TRANSCRIBE, VoiceJournal.from(ex), VoiceJournal.code(ex))
+                else {
+                    fail(VoiceErrors.api(ex)+if(saved) " · 录音已保存" else "", TRANSCRIBE, VoiceJournal.from(ex), VoiceJournal.code(ex))
+                }
             }
         }
     }
@@ -665,7 +684,14 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
     fun finish() {
         if (disposed) return
         disposed = true
-        if (!closed && !failed && !delivered && !transferred && ::timing.isInitialized) note(step, INTERRUPTED, 0)
+        if (!closed && !failed && !delivered && !transferred && ::timing.isInitialized) {
+            note(step, INTERRUPTED,0)
+            if(recording || stopping) {
+                val session=pending
+                pending=null
+                session?.preserveAndClose(java.io.File(filesDir,"recordings"))
+            }
+        }
         closed = true
         if (::polishCall.isInitialized) polishCall.cancel()
         polishWorker?.interrupt()

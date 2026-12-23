@@ -10,7 +10,7 @@ class SessionConfig(values: Map<String, *>) {
     private val url = getString("url", Setup.DS)
     private val key = getString("key", "")
     private val model = getString("model", "")
-    val configured = key.isNotBlank() && model.isNotBlank() && Net.valid(url)
+    val configured = key.isNotBlank() && model.isNotBlank() && !key.any{it.isISOControl()} && !model.any{it.isISOControl()} && Net.valid(url)
     private val corrections by lazy { TermCorrections.read(getString(TermCorrections.PREF, "[]")) }
     private val vocab by lazy { Vocab.from(getString("vocab", ""), corrections) }
     fun audio(cacheDir: java.io.File): AudioSession {

@@ -97,7 +97,7 @@ public final class EchoPolishSmoke {
   PolishResult same=EchoPolish.run("今天再看看文档。",true,true,null,null,st,new PolishCall(null),(b,c)->"今天再看看文档。");
   check(same.why==VoiceJournal.Reason.POLISH_UNCHANGED,"unchanged");
   PolishResult cut=EchoPolish.run("今天再看看文档",true,true,null,null,st,new PolishCall(null),(b,c)->{throw new Net.IncompletePolish();});
-  check(cut.why==VoiceJournal.Reason.POLISH_INCOMPLETE&&cut.text.equals("今天再看看文档")&&PolishDelivery.autoFill(true,cut.why),"raw fallback");
+  check(cut.why==VoiceJournal.Reason.POLISH_INCOMPLETE&&!cut.fill&&cut.recovery.equals("今天再看看文档")&&!PolishDelivery.autoFill(true,cut.why),"no automatic raw fallback");
   check(EchoPolish.run("今天再看看文档",true,false,null,null,st,new PolishCall(null),(b,c)->{throw new AssertionError();}).why==VoiceJournal.Reason.POLISH_SETTINGS,"settings");
   String longRaw="汉".repeat(121);
   EchoPolish.run(longRaw,true,true,null,"历史",st,new PolishCall(null),(b,c)->{check(!user(b).contains("历史"),"history only <=120");return "好";});
@@ -108,6 +108,6 @@ public final class EchoPolishSmoke {
   check("第二条\n第三条".equals(mem.read("k",4)),"recent two");
   check(mem.read("other",5)==null&&mem.read("k",6)==null,"scoped");
   mem.remember("k",10,"旧稿");check(mem.read("k",180_011)==null,"ttl");
-  System.out.println("PASS Echo 1.5.0 chunker, seams, prompts, vocab, request body, SSE, context leak retry, concurrent chunks, raw fallback, recent history");
+  System.out.println("PASS Echo 1.5.0 chunker, seams, prompts, vocab, request body, SSE, context leak retry, concurrent chunks, no automatic raw fallback, recent history");
  }
 }

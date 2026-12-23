@@ -407,7 +407,7 @@ class Setup : Activity() {
 
         card(); title("关于")
         updateRows()
-        row("故障记录", "最近 50 条，只存本机，可导出") { openPanel("diagnostics") }
+        row("故障记录", "最近 1000 条事件，只存本机，可导出") { openPanel("diagnostics") }
         label("推荐链接", Palette.CAPTION_SP, true).apply { setPadding(0, dp(14), 0, dp(2)) }
         row("GrokBot", "打开邀请链接", Trail.LINK) { openInvitation("https://t.co/4sa9wf1W3D") }
         row("Hark Pro", "打开邀请链接", Trail.LINK) { openInvitation("https://hark.com/r/U2RK3K") }
@@ -609,7 +609,7 @@ class Setup : Activity() {
     }
 
     private fun diagnostics() {
-        card(); caption("保留最近 50 条填字、失败、跳过或回退记录。只存在手机，不自动上传。")
+        card(); caption("保留最近 1000 条录音、转写、润色、重试与填字事件。只存在手机，不自动上传。")
         button("导出诊断 TXT") {
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
                 .putExtra(Intent.EXTRA_TITLE, "豆豆语音-诊断.txt")

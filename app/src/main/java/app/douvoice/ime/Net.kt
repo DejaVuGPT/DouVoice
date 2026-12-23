@@ -47,7 +47,7 @@ object Net {
         }
     }
 
-    class HttpError @JvmOverloads constructor(@JvmField val code: Int, @JvmField val deferred: Boolean = false) :
+    class HttpError @JvmOverloads constructor(@JvmField val code: Int, @JvmField val deferred: Boolean = false, @JvmField val retryAfterMs:Long = 0) :
         IOException("Provider HTTP $code") {
         private companion object { private const val serialVersionUID = 1L }
     }
@@ -106,7 +106,7 @@ object Net {
             while (true) {
                 val count = input.read(buffer)
                 if (count == -1) break
-                if (output.size() + count > maxBytes) throw IOException("Large result")
+                if (output.size() + count > maxBytes) throw ResponseTooLarge()
                 output.write(buffer, 0, count)
             }
             output.toByteArray()
@@ -159,7 +159,9 @@ object Net {
 
     @JvmStatic fun trimTo(s: String, n: Int): String = if (s.length > n) s.substring(0, n) else s
     /** Echo `PolishError.incompleteResponse`: finish_reason other than stop. */
-    class IncompletePolish : IOException("LLM 处理结果被截断或拦截")
+    open class IncompletePolish : IOException("LLM 处理结果被截断或拦截")
+    class InterruptedStream : IncompletePolish()
+    class ResponseTooLarge : IOException("Response exceeds safety limit")
 
     const val GO_QWEN = "qwen3.8-flash"
     const val GO_DEEPSEEK = "deepseek-v4.1-flash"
@@ -180,8 +182,16 @@ object Net {
     }.apply { removeOnCancelPolicy = true }
 
     /** Echo LLMConfig.timeoutSeconds (idle) and URLSession resource limit. */
-    const val POLISH_IDLE_MS = 120_000
-    const val POLISH_TOTAL_MS = 300_000
+    const val POLISH_IDLE_MS = 0
+    const val POLISH_TOTAL_MS = 0
+    private const val POLISH_RESPONSE_BYTES=4*1024*1024
+    private const val POLISH_LINE_BYTES=1024*1024
+    private fun retryAfter(value:String?):Long {
+        if(value.isNullOrBlank()) return 0
+        return value.toLongOrNull()?.coerceIn(0,86400)?.times(1000) ?: runCatching {
+            maxOf(0L,java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss z",java.util.Locale.US).parse(value)?.time?.minus(System.currentTimeMillis())?:0L)
+        }.getOrDefault(0)
+    }
 
     /**
      * One Echo chat-completion request: `stream: true`, `Accept: text/event-stream`.
@@ -212,7 +222,9 @@ object Net {
             connection.requestMethod = "POST"
             connection.instanceFollowRedirects = false
             connection.connectTimeout = if (timeout > 0) minOf(9000, timeout) else 9000
-            connection.readTimeout = if (timeout > 0) minOf(POLISH_IDLE_MS, timeout) else POLISH_IDLE_MS
+            connection.readTimeout = if (timeout > 0) timeout else 0
+            connection.useCaches=false
+            connection.setRequestProperty("Cookie","")
             connection.doOutput = true
             connection.setRequestProperty("Content-Type", "application/json")
             connection.setRequestProperty("Accept", "text/event-stream")
@@ -227,11 +239,14 @@ object Net {
             responded = true
             call.stage(VoiceJournal.Step.RESPONSE_WAIT, sending)
             call.checkOpen()
-            if (code / 100 != 2) throw HttpError(code)
+            if (code / 100 != 2) {
+                val wait=retryAfter(connection.getHeaderField("Retry-After"))
+                throw HttpError(code,wait>0,wait)
+            }
             val type = connection.contentType.orEmpty().lowercase(java.util.Locale.ROOT)
             connection.inputStream.use { input ->
                 val out = if (type.contains("text/event-stream")) readSse(input, call)
-                    else SSEChunkParser.wholeContent(String(readResult(input, 262144), Charsets.UTF_8))
+                    else SSEChunkParser.wholeContent(String(readResult(input, POLISH_RESPONSE_BYTES), Charsets.UTF_8))
                 if (expired.get()) throw SocketTimeoutException()
                 if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
                 return out
@@ -239,7 +254,8 @@ object Net {
         } catch (e: IOException) {
             call.checkOpen()
             if (expired.get()) throw SocketTimeoutException()
-            if (e is EchoPolishError || e is IncompletePolish) throw e
+            if (e is EchoPolishError || e is IncompletePolish || e is HttpError || e is ResponseTooLarge || e is SSLException || e is ProtocolException) throw e
+            if (responded && e !is InterruptedIOException) throw InterruptedStream()
             if (!responded) call.failure(if(handedOff) VoiceJournal.Step.RESPONSE_WAIT else VoiceJournal.Step.CONNECT,
                 if(handedOff) sending else stageStart, e)
             val used = monotonicMs() - start
@@ -267,12 +283,13 @@ object Net {
         val collected = StringBuilder()
         val pending = ByteArrayOutputStream()
         val buffer = ByteArray(8192)
+        var totalBytes=0
         fun consume(): Boolean {
             val event = SSEChunkParser.parse(pending.toString("UTF-8"))
             pending.reset()
             return when(event) {
                 is SSEChunkParser.Event.Delta -> {
-                    if (event.text.length > 262144 - collected.length) throw IOException("Large result")
+                    if (event.text.length > 262144 - collected.length) throw ResponseTooLarge()
                     collected.append(event.text)
                     event.terminal
                 }
@@ -285,19 +302,22 @@ object Net {
             call?.checkOpen()
             val count = input.read(buffer)
             if (count == -1) break
+            totalBytes+=count
+            if(totalBytes>POLISH_RESPONSE_BYTES) throw ResponseTooLarge()
             var start = 0
             for (i in 0 until count) {
                 if (buffer[i] == 10.toByte()) {
+                    if(pending.size()+i-start>POLISH_LINE_BYTES) throw ResponseTooLarge()
                     pending.write(buffer,start,i-start)
                     if(consume()) return collected.toString()
                     start=i+1
                 }
             }
+            if(pending.size()+count-start>POLISH_LINE_BYTES) throw ResponseTooLarge()
             pending.write(buffer,start,count-start)
-            if (pending.size()>2*1024*1024) throw IOException("Large stream event")
         }
         if(pending.size()>0 && consume()) return collected.toString()
-        throw IncompletePolish()
+        throw InterruptedStream()
     }
 
     /** Model speed test: one Echo polish request of the built-in sample, no vocab or history. */

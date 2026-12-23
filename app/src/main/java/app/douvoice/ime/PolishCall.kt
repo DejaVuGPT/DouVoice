@@ -43,8 +43,23 @@ class PolishCall(private val timing: RunTiming? = null) {
         timing?.stage(step,VoiceJournal.from(error),VoiceJournal.code(error),start)
     }
     fun retry(ms:Long) { timing?.retry(false,ms) }
+    fun retryCause(e:Exception) {timing?.stage(VoiceJournal.Step.POLISH_LINK,VoiceJournal.from(e),VoiceJournal.code(e),-1)}
+    fun plan(chunks:Int,effort:String) {
+        val reason=when(effort) {
+            "none","disabled"->VoiceJournal.Reason.REASONING_NONE
+            "low"->VoiceJournal.Reason.REASONING_LOW
+            "medium"->VoiceJournal.Reason.REASONING_MEDIUM
+            "high"->VoiceJournal.Reason.REASONING_HIGH
+            "max"->VoiceJournal.Reason.REASONING_MAX
+            "xhigh"->VoiceJournal.Reason.REASONING_XHIGH
+            "enabled"->VoiceJournal.Reason.REASONING_ENABLED
+            else->VoiceJournal.Reason.REASONING_DEFAULT
+        }
+        timing?.stage(VoiceJournal.Step.POLISH_PLAN,reason,0,-1)
+        timing?.stage(VoiceJournal.Step.POLISH_PLAN,VoiceJournal.Reason.CHUNK_COUNT,chunks.coerceAtMost(15),-1)
+    }
     companion object {
-        private val disconnects = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+        private val disconnects = java.util.concurrent.Executors.newCachedThreadPool { r ->
             Thread(r,"polish-close").apply { isDaemon=true }
         }
         @JvmStatic fun retryBeforeWrite(e:IOException, handedOff:Boolean, attempt:Int, left:Long):Boolean =

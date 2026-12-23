@@ -12,6 +12,12 @@
 5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
 6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
 
+## [0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.63)
+
+**Điểm mới:** chuẩn hóa số và đơn vị, giữ số 0 đầu và độ chính xác; bảo vệ khi mất dữ liệu micrô 5 giây (không giới hạn im lặng); kết nối lại và gửi lại đoạn âm thanh chưa hoàn tất; lưu WAV và chuyển giọng nói thành chữ lại theo yêu cầu; thử lại AI có thể hủy, không tự chèn bản thô; 1.000 sự kiện chẩn đoán cục bộ và bảo vệ phản hồi. Hai bản vượt qua 32 nhóm kiểm tra và cập nhật từ 0.1.62 trên trình giả lập Android 15 ARM64. Chưa kiểm thử điện thoại/API thật. Giữ định danh, chữ ký cộng đồng, mã phiên bản 68. Tải một APK rồi chọn Cập nhật; không gỡ hoặc xóa dữ liệu.
+
+[0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63.apk) · [0.1.63 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63-Plus.apk)
+
 ## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
 
 **Cập nhật:** ứng dụng chỉ kiểm tra phiên bản mới. Mở GitHub Releases, tải APK phù hợp rồi mở tệp để cập nhật bằng trình cài đặt Android. Không gỡ ứng dụng hay xóa dữ liệu.

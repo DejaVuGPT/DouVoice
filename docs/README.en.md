@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.63)
+
+**What's new:** number and unit normalization with leading zeros and precision; 5-second missing-microphone-data protection (not a silence limit); reconnect and replay unfinished ASR windows; local WAV recovery and manual retranscription; cancellable AI retries without automatic raw-text insertion; 1,000 local diagnostic events and safer response handling. Both editions passed 32 offline regression suites and direct 0.1.62 → 0.1.63 upgrades on an Android 15 ARM64 emulator. No real handset/API test for this release. Same community package and signature, version code 68. Download one APK manually and choose Update; never uninstall or clear data.
+
+[0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63.apk) · [0.1.63 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63-Plus.apk)
+
 ## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
 
 **Updating:** the in-app check only looks for new versions. Open GitHub Releases, download the appropriate APK and open it to update using Android's installer. Do not uninstall or clear data.

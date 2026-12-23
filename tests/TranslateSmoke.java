@@ -58,8 +58,8 @@ public final class TranslateSmoke {
   check(!Translate.ready(true,false)&&!Translate.ready(false,true)&&Translate.ready(true,true),"ready");
   check(Translate.mode(true)==OutputMode.TRANSLATE_TO_ENGLISH&&Translate.mode(false)==OutputMode.POLISH,"mode");
   // Polish path still falls back to the transcript (unchanged behaviour).
-  PolishResult polishFail=EchoPolish.run("今天开会讨论一下发布计划",true,true,null,null,new EchoPolisher.Settings("m"),new PolishCall(null),(b,c)->{throw new Net.HttpError(500);});
-  check(polishFail.fill&&!polishFail.translate&&polishFail.text.equals("今天开会讨论一下发布计划"),"polish fallback intact");
+  PolishResult polishFail=EchoPolish.run("今天开会讨论一下发布计划",true,true,null,null,new EchoPolisher.Settings("m"),new PolishCall(null),(b,c)->{throw new Net.HttpError(400);});
+  check(!polishFail.fill&&!polishFail.translate&&polishFail.recovery.equals("今天开会讨论一下发布计划"),"polish fallback intact");
 
   // Translate reasoning: separate pref, defaults to the highest native tier, else provider default.
   String ds="https://api.deepseek.com/chat/completions";

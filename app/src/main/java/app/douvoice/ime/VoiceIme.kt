@@ -164,6 +164,11 @@ class VoiceIme : InputMethodService() {
     private fun interrupt(message: String, reason: VoiceJournal.Reason) {
         if (state != IDLE) {
             if(reason==CANCELLED) VoiceBook.discard(this,draftRow)
+            else if(state==RECORD || state==WAIT) {
+                val session=cloudAudio
+                cloudAudio=null
+                session?.preserveAndClose(java.io.File(filesDir,"recordings"))
+            }
             if (state == WAIT) timing.asr(reason, 0)
             else timing.stage(if (state == PROCESS) (if (english) TRANSLATE else POLISH) else CAPTURE, reason, 0, if (state == PROCESS) timing.polish else -1L)
             timing.finish(reason)
@@ -198,6 +203,7 @@ class VoiceIme : InputMethodService() {
         invalidate(message)
     }
     private fun start() {
+        manualStopAt=0L
         EnglishSpeech.stop()
         if (!allowed()) return
         task = VoiceJournal.task()
@@ -280,8 +286,10 @@ class VoiceIme : InputMethodService() {
         }
     }
 
+    @Volatile private var manualStopAt=0L
     private fun stop() {
         if (state != RECORD) return
+        manualStopAt=Net.monotonicMs()
         timing.startAsr()
         state = WAIT
         capture = false
@@ -306,21 +314,35 @@ class VoiceIme : InputMethodService() {
             }
             input.startRecording()
             if (input.recordingState != AudioRecord.RECORDSTATE_RECORDING) throw IOException()
+            val gap=CaptureGap(Net.monotonicMs())
             try {
                 snapshot.audio(cacheDir).use { session ->
                     cloudAudio = session
+                    session.linkObserver={ex->run.stage(VoiceJournal.Step.ASR_LINK,VoiceJournal.from(ex),VoiceJournal.code(ex),-1)}
+                    session.retryObserver=Net.RetryObserver {ms->run.retry(true,ms)}
                     if (job != seq) return
                     val frame = ByteArray(1280)
                     while (job == seq && capture) {
-                        val n = input.read(frame, 0, frame.size)
-                        if (n <= 0) throw IOException()
+                        val n=try {input.read(frame,0,frame.size,AudioRecord.READ_NON_BLOCKING)} catch(ex:Exception){
+                            if(job==seq)session.saveInterrupted(java.io.File(filesDir,"recordings"));throw ex
+                        }
+                        if(job!=seq) return
+                        if(gap.observe(if(!capture && manualStopAt>0) manualStopAt else Net.monotonicMs(),n)) {
+                            val saved=session.saveInterrupted(java.io.File(filesDir,"recordings"))
+                            main.post { fail(job,if(saved) "采集中断，录音已保存" else "采集中断", CAPTURE, CAPTURE_LOST,0) };return
+                        }
+                        if(n==0){Thread.sleep(15);continue}
                         if (job != seq) return
                         session.append(frame, n)
                     }
-                    input.stop()
+                    try {input.stop()} catch(ex:Exception) {if(job==seq)session.saveInterrupted(java.io.File(filesDir,"recordings"));throw ex}
                     input.release()
                     rec = null
-                    if (job != seq) return
+                    if(job!=seq) return
+                    if(manualStopAt>0 && gap.observe(manualStopAt,0)) {
+                        val saved=session.saveInterrupted(java.io.File(filesDir,"recordings"))
+                        main.post { fail(job,if(saved) "采集中断，录音已保存" else "采集中断",CAPTURE,CAPTURE_LOST,0) };return
+                    }
                     main.post { if (active(job)) stop() }
                     if (session.size == 0L) {
                         main.post { fail(job, "录音太短，请重试", CAPTURE, TOO_SHORT, 0) }
@@ -329,12 +351,12 @@ class VoiceIme : InputMethodService() {
                     run.startAsr()
                     session.retryObserver = Net.RetryObserver { ms -> run.retry(true, ms) }
                     val out = try { session.result() } catch (ex: Exception) {
-                        if (!Flow.recoverable(ex) || Flow.online(this) != false) throw ex
+                        if (!Flow.recoverable(ex) || Flow.online(this) != false) {session.saveInterrupted(java.io.File(filesDir,"recordings"));throw ex}
                         main.post { if (active(job)) render("录音已暂存 · 等待联网…") }
                         while (job == seq && Flow.online(this) != true) Thread.sleep(750)
                         if (job != seq) return
                         main.post { if (active(job)) render("重新转写…") }
-                        session.result(true)
+                        try {session.result(true)} catch(e:Exception){session.saveInterrupted(java.io.File(filesDir,"recordings"));throw e}
                     }
                     main.post { handle(job, out) }
                 }

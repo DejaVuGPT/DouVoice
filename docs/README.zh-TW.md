@@ -13,6 +13,12 @@
 5. 由語音記錄生成工作計畫和備忘錄
 6. 雙擊截圖與離線 OCR 取字（Plus 版）
 
+## [0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.63)
+
+**新特性：** 數字與單位規範化，保留前導零、精度；5 秒麥克風資料失聯保護（不是靜默限制）；識別斷線重連及重放未完成音訊；本機 WAV 保留、手動重新轉寫；AI 異常可取消重試，不自動填入未潤飾原文；最近 1000 條診斷事件及回應安全保護。兩版各通過 32 組離線測試及 Android 15 ARM64 模擬器從 0.1.62 覆蓋升級；尚未驗證本版實體手機及真實 API。社群套件、簽章一致，版本碼 68。手動下載其中一個 APK，選擇更新，不解除安裝、不清除資料。
+
+[0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63.apk) · [0.1.63 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63-Plus.apk)
+
 ## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
 
 **如何更新：** 應用程式內僅檢查新版本，不會自動下載或安裝。開啟 GitHub Releases，手動下載相應 APK，再以 Android 安裝程式覆蓋更新。無需解除安裝或清除資料。

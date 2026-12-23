@@ -12,6 +12,12 @@
 5. Planes y notas a partir de registros de voz
 6. Doble toque para captura y OCR local (Plus)
 
+## [0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.63)
+
+**Novedades:** normalización de números y unidades, conservando ceros iniciales y precisión; protección ante 5 segundos sin datos del micrófono (no es un límite de silencio); reconexión y reproducción de audio pendiente; recuperación WAV local y nueva transcripción manual; reintentos de IA cancelables sin insertar texto sin revisar; 1.000 eventos de diagnóstico locales y protección de respuestas. Ambas ediciones superaron 32 grupos de pruebas y la actualización desde 0.1.62 en emulador Android 15 ARM64. Falta validar un teléfono y API reales. Mismo identificador y firma, código 68. Descarga un APK manualmente y elige Actualizar; no desinstales ni borres datos.
+
+[0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63.apk) · [0.1.63 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.63/DouVoice-0.1.63-Plus.apk)
+
 ## [0.1.62](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.62)
 
 **Actualización:** la opción de la aplicación solo comprueba versiones. Abre GitHub Releases, descarga el APK correspondiente y ábrelo para actualizar con el instalador de Android. No desinstales ni borres los datos.

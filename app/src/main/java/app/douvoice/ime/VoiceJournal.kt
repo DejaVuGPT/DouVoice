@@ -11,18 +11,18 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
 
 object VoiceJournal {
-    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT, RESTORE, WRITE, TRANSLATE, STORAGE, SPEECH }
+    enum class Step { CAPTURE, TRANSCRIBE, POLISH, INSERT, RETRY, TOTAL, CONNECT, RESPONSE_WAIT, RESTORE, WRITE, TRANSLATE, STORAGE, SPEECH, ASR_LINK, POLISH_LINK, POLISH_PLAN }
     enum class Reason {
-        OVERLAY_CARD, VISIBLE_CARD, CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
+        OVERLAY_CARD, VISIBLE_CARD, CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, CAPTURE_LOST, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
         ASR_OFFLINE_ERROR, ASR_FAILED, EMPTY_TRANSCRIPT, TIMEOUT, NETWORK, RECONNECTING, RETRY_EXPIRED,
-        COMPLETED, POLISH_APPLIED, RETRY_ASR, RETRY_POLISH, POLISH_OFF, SHORT_REPLY, POLISH_SETTINGS,
+        ASR_CONNECT_TIMEOUT, ASR_SEND_STALLED, ASR_READY_TIMEOUT, ASR_FINISH_ACK_TIMEOUT, ASR_UNEXPECTED_FINISH, CHUNK_COUNT, REASONING_DEFAULT, REASONING_NONE, REASONING_LOW, REASONING_MEDIUM, REASONING_HIGH, REASONING_MAX, REASONING_XHIGH, REASONING_ENABLED, COMPLETED, POLISH_APPLIED, RETRY_ASR, RETRY_POLISH, POLISH_OFF, SHORT_REPLY, POLISH_SETTINGS,
         POLISH_UNCHANGED, POLISH_UNCHANGED_ROUGH, EMPTY_RESPONSE, AUTH, NOT_FOUND, LIMIT, HTTP, RESPONSE, GUARDED_NUMBER,
         CANCELLED, INTERRUPTED, TARGET_CHANGED, TARGET_UNAVAILABLE, INPUT_REJECTED, WINDOW_PENDING,
         WRITE_REQUESTED, WRITE_CONFIRMED, WRITE_EMPTY, POLISH_INCOMPLETE, STORAGE_FAILURE, VOICE_UNAVAILABLE, SPEECH_FAILURE
     }
 
     private val next = AtomicLong(System.currentTimeMillis())
-    private const val CAP = 50
+    private const val CAP = 1000
 
     @JvmStatic fun task(): Long = next.incrementAndGet()
     @JvmStatic fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("diagnostics", Context.MODE_PRIVATE)
@@ -35,7 +35,12 @@ object VoiceJournal {
             else -> Reason.HTTP
         }
         is Net.IncompletePolish -> Reason.POLISH_INCOMPLETE
+        is Net.ResponseTooLarge -> Reason.RESPONSE
         is EchoPolishError -> Reason.RESPONSE
+        is Echo.UnexpectedFinish -> Reason.ASR_UNEXPECTED_FINISH
+        is Echo.AsrStalled -> when(e.phase){
+            "connect_timeout"->Reason.ASR_CONNECT_TIMEOUT; "send_stalled"->Reason.ASR_SEND_STALLED; "ready_timeout"->Reason.ASR_READY_TIMEOUT; else->Reason.ASR_FINISH_ACK_TIMEOUT
+        }
         is SocketTimeoutException -> Reason.TIMEOUT
         is IOException -> Reason.NETWORK
         else -> Reason.RESPONSE
@@ -106,7 +111,7 @@ object VoiceJournal {
         val attempted = applied + unchanged + fallback
         val english = translateSummary(events)
         if (attempted + skipped + interrupted == 0) return if (english.isEmpty()) "最近记录暂无润色结果。" else english
-        return "最近保留记录：AI 润色完成 $applied，AI 检查无须修改 $unchanged，AI 异常回退 $fallback" +
+        return "最近保留记录：AI 润色完成 $applied，AI 检查无须修改 $unchanged，AI 异常未完成 $fallback" +
             "（$fallback/$attempted 次已结束的 AI 润色）；未走 AI $skipped，中止或切换目标 $interrupted。" +
             (if (english.isEmpty()) "" else "\n$english")
     }
@@ -163,6 +168,9 @@ object VoiceJournal {
         Step.RETRY -> "网络重试"; Step.TOTAL -> "全流程"; Step.INSERT -> "填字"
         Step.STORAGE -> "记录存储"; Step.SPEECH -> "英文朗读"
         Step.TRANSLATE -> "英文直译"
+        Step.ASR_LINK -> "识别连接"
+        Step.POLISH_LINK -> "润色连接及恢复"
+        Step.POLISH_PLAN -> "润色请求"
     }
 
     @JvmStatic fun label(step: Step, reason: Reason): String {
@@ -177,10 +185,10 @@ object VoiceJournal {
         if (step != Step.POLISH) return label(reason)
         return when (reason) {
             Reason.SHORT_REPLY -> "本地整理完成 · 常用短句"
-            Reason.POLISH_SETTINGS -> "本地整理完成 · AI 配置不完整"
+            Reason.POLISH_SETTINGS -> "未填入 · AI 配置不完整"
             Reason.POLISH_UNCHANGED -> "AI 检查无须修改"
             Reason.TIMEOUT, Reason.EMPTY_RESPONSE, Reason.AUTH, Reason.NOT_FOUND, Reason.LIMIT, Reason.HTTP,
-            Reason.NETWORK, Reason.RESPONSE, Reason.GUARDED_NUMBER, Reason.POLISH_INCOMPLETE -> "AI 异常回退 · ${label(reason)}"
+            Reason.NETWORK, Reason.RESPONSE, Reason.GUARDED_NUMBER, Reason.POLISH_INCOMPLETE -> "AI 异常 · ${label(reason)}"
             else -> label(reason)
         }
     }
@@ -191,16 +199,18 @@ object VoiceJournal {
         Reason.SPEECH_FAILURE -> "朗读播放失败"
         Reason.OVERLAY_CARD -> "原输入窗口悬浮录音"
         Reason.VISIBLE_CARD -> "前台兼容录音"
+        Reason.ASR_CONNECT_TIMEOUT -> "建连超时"; Reason.ASR_SEND_STALLED -> "音频发送停滞"; Reason.ASR_READY_TIMEOUT -> "识别未就绪"; Reason.ASR_FINISH_ACK_TIMEOUT -> "收尾确认超时"; Reason.ASR_UNEXPECTED_FINISH -> "未请求提前结束";
+        Reason.CHUNK_COUNT -> "分块数（值）"; Reason.REASONING_DEFAULT -> "服务商默认推理"; Reason.REASONING_NONE -> "关闭推理"; Reason.REASONING_LOW -> "low"; Reason.REASONING_MEDIUM -> "medium"; Reason.REASONING_HIGH -> "high"; Reason.REASONING_MAX -> "max"; Reason.REASONING_XHIGH -> "xhigh"; Reason.REASONING_ENABLED -> "启用推理";
         Reason.COMPLETED -> "完成"; Reason.POLISH_APPLIED -> "AI 润色完成"
         Reason.RETRY_ASR -> "转写重试（本次尝试）"; Reason.RETRY_POLISH -> "润色重试（本次尝试）"
         Reason.CARD_NOT_OPEN -> "录音卡未打开"; Reason.MIC_PERMISSION -> "麦克风未授权"
-        Reason.MIC_FAILED -> "录音失败"; Reason.TOO_SHORT -> "录音太短"
+        Reason.MIC_FAILED -> "录音失败"; Reason.CAPTURE_LOST -> "麦克风采集中断"; Reason.TOO_SHORT -> "录音太短"
         Reason.NO_OFFLINE_SERVICE -> "系统离线识别不可用"; Reason.ASR_SETTINGS -> "转写未配置"
         Reason.ASR_OFFLINE_ERROR -> "系统离线识别报错"; Reason.ASR_FAILED -> "转写失败"
         Reason.EMPTY_TRANSCRIPT -> "未识别到有效文字"; Reason.TIMEOUT -> "超时"; Reason.NETWORK -> "连接异常"
         Reason.RECONNECTING -> "连接中断，尝试重连"; Reason.RETRY_EXPIRED -> "等待重试超时"
         Reason.POLISH_OFF -> "润色关闭，跳过"; Reason.SHORT_REPLY -> "常用短句，本地整理"
-        Reason.POLISH_SETTINGS -> "润色配置不完整，回退本地"; Reason.POLISH_UNCHANGED -> "AI 已检查，未改动"
+        Reason.POLISH_SETTINGS -> "润色配置不完整，保留原文"; Reason.POLISH_UNCHANGED -> "AI 已检查，未改动"
         Reason.POLISH_UNCHANGED_ROUGH -> "AI 原样返回口语稿，未自动填字"
         Reason.EMPTY_RESPONSE -> "接口返回空白"; Reason.AUTH -> "接口鉴权失败"; Reason.LIMIT -> "接口限流或额度不足"
         Reason.NOT_FOUND -> "接口地址或模型不存在"; Reason.HTTP -> "接口请求失败"; Reason.RESPONSE -> "接口处理出错"
