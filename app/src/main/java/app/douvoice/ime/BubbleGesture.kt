@@ -2,7 +2,7 @@ package app.douvoice.ime
 
 /** Reusable, deterministic classification of a single pointer gesture. */
 class BubbleGesture {
-    companion object { const val HOLD_MS = 3000L }
+    companion object { const val HOLD_MS = 2000L }
     enum class Outcome { NONE, TAP, RECORD }
 
     private var down = false

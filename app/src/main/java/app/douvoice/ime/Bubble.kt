@@ -106,7 +106,10 @@ class Bubble : AccessibilityService() {
         if(holdReady || !hold.pending())return
         val (en,rec)=holdModes()
         holdReady=true
-        if(en || rec) showHoldHint(HoldActions.hint(en,rec))
+        if(en || rec) {
+            dot?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+            showHoldHint(HoldActions.hint(en,rec))
+        }
     }
     private fun showHoldHint(message:String){
         val a=params?:return
@@ -442,15 +445,15 @@ class Bubble : AccessibilityService() {
         v.scaleType = ImageView.ScaleType.FIT_CENTER
         v.setPadding(0, 0, 0, 0)
         v.setBackgroundColor(Color.TRANSPARENT)
-        v.contentDescription = if (ScreenTextBridge.available()) "单击中文听写，快速双击截屏取字，按住三秒选择功能"
-            else "单击中文听写，按住三秒选择功能"
+        v.contentDescription = if (ScreenTextBridge.available()) "单击中文听写，快速双击截屏取字，按住两秒选择功能"
+            else "单击中文听写，按住两秒选择功能"
         v.setOnClickListener { begin() }
         v.setOnLongClickListener {
             val (en,rec)=holdModes()
             when {
                 rec && !en -> beginLocalRecording(false)
                 en && !rec -> begin(true)
-                en && rec -> toast("长按 3 秒后左滑中译英、右滑本地录音")
+                en && rec -> toast("长按 2 秒后左滑中译英、右滑本地录音")
             };true
         }
         v.accessibilityDelegate=object:View.AccessibilityDelegate(){
@@ -484,7 +487,7 @@ class Bubble : AccessibilityService() {
             state = "悬浮球已显示"
             if (!preview && !p.getBoolean("recordingGestureExplained", false)) {
                 p.edit().putBoolean("recordingGestureExplained", true).apply()
-                toast("单击中文听写，长按 3 秒后左右滑动选择功能")
+                toast("单击中文听写，长按 2 秒后左右滑动选择功能")
             }
         } catch (e: RuntimeException) {
             state = "系统未允许绘制悬浮球 · " + e.javaClass.simpleName
@@ -772,7 +775,7 @@ class Bubble : AccessibilityService() {
         currentDot.isPressed = false
         currentDot.alpha = BubbleRules.alpha(Setup.prefs(this).getInt("transparency", 45))
         if (SystemClock.uptimeMillis() < previewUntil) {
-            toast("长按 3 秒录音。试用预览不会开启麦克风。")
+            toast("长按 2 秒录音。试用预览不会开启麦克风。")
             return
         }
         val window = activeWindow()

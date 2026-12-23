@@ -399,7 +399,7 @@ class Setup : Activity() {
 
         if(Build.VERSION.SDK_INT>=33){
             card();title("外观与手势")
-            row("悬浮球与长按功能","大小、透明度、位置、长按 3 秒左右滑动"){openPanel("bubble")}
+            row("悬浮球与长按功能","大小、透明度、位置、长按 2 秒左右滑动"){openPanel("bubble")}
         }
         card();title("AI 服务与模型")
         asrRow = row("语音转写", asrSummary(p)) { openPanel("asr") }
@@ -589,10 +589,10 @@ class Setup : Activity() {
         }
         box = parent
         button("恢复默认位置") { p.edit().remove("horizontal").remove("left").remove("height").apply(); toast("已恢复默认位置") }
-        card(); title("长按 3 秒")
+        card(); title("长按 2 秒")
         toggle("中译英",p.getBoolean(HoldActions.TRANSLATE,true)).setOnCheckedChangeListener { _,on -> p.edit().putBoolean(HoldActions.TRANSLATE,on).apply() }
         toggle("本地录音",p.getBoolean(HoldActions.RECORD,true)).setOnCheckedChangeListener { _,on -> p.edit().putBoolean(HoldActions.RECORD,on).apply() }
-        caption("两个开启：长按后左滑中译英、右滑录音；只开启一个：长按后松手直接进入；全部关闭：停用长按。未满 3 秒可拖动悬浮球。")
+        caption("两个开启：长按后左滑中译英、右滑录音；只开启一个：长按后松手直接进入；全部关闭：停用长按。未满 2 秒可拖动悬浮球。")
         card(); title("触控灵敏度")
         caption("上下左右自由拖动，松手即保存位置。手指容易晃动时选防误触。")
         val group = RadioGroup(this)

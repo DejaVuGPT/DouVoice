@@ -7,10 +7,16 @@
 ## Sáu tính năng chính
 1. Nhập giọng nói AI bằng nút nổi
 2. Dịch tiếng Trung sang tiếng Anh và đọc tiếng Anh
-3. Nhấn giữ 3 giây: vuốt trái để dịch, vuốt phải để ghi âm
+3. Nhấn giữ 2 giây: vuốt trái để dịch, vuốt phải để ghi âm
 4. Chuyển lời nói thành văn bản và lịch sử
 5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
 6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
+
+## [0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.65)
+
+Thời gian nhấn giữ giảm từ 3 xuống 2 giây, có vòng tiến trình và phản hồi rung theo cài đặt hệ thống. Các thao tác, công tắc, API và lịch sử khác không thay đổi.
+
+[0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.65/DouVoice-0.1.65.apk) · [0.1.65 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.65/DouVoice-0.1.65-Plus.apk)
 
 ## [0.1.64](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.64)
 
@@ -83,4 +89,4 @@ Nếu dùng proxy, hãy tạm tắt định tuyến theo ứng dụng khi thử 
 
 ## Ghi âm cục bộ và kích cỡ nút nổi
 
-Chạm để nhập giọng nói, hoặc nhấn giữ 3 giây rồi vuốt phải để ghi âm cục bộ. Dừng ghi rồi chọn lưu hoặc xóa. Bản ghi đã lưu có thể phát lại hoặc xuất; không tự động tải lên hay chuyển thành văn bản. Khóa máy hoặc rời thẻ ghi âm sẽ hủy bản chưa lưu. Từ phiên bản 0.1.34, dùng thanh trượt trong mục Giao diện và cử chỉ để chỉnh đường kính nút nổi từ 48 đến 76 dp. Kéo để xem trước và thả để lưu. Khi cập nhật, kích cỡ cũ vẫn được giữ lại.
+Chạm để nhập giọng nói, hoặc nhấn giữ 2 giây rồi vuốt phải để ghi âm cục bộ. Dừng ghi rồi chọn lưu hoặc xóa. Bản ghi đã lưu có thể phát lại hoặc xuất; không tự động tải lên hay chuyển thành văn bản. Khóa máy hoặc rời thẻ ghi âm sẽ hủy bản chưa lưu. Từ phiên bản 0.1.34, dùng thanh trượt trong mục Giao diện và cử chỉ để chỉnh đường kính nút nổi từ 48 đến 76 dp. Kéo để xem trước và thả để lưu. Khi cập nhật, kích cỡ cũ vẫn được giữ lại.

@@ -119,7 +119,7 @@ class LocalRecordLibrary : Activity() {
     private fun reload() {
         files = folder().listFiles { file -> savedFile(file) } ?: emptyArray()
         files.sortByDescending { it.name }
-        notice.text = if (files.isEmpty()) "还没有录音。长按悬浮球 3 秒录音，结束后点「保存到手机」。"
+        notice.text = if (files.isEmpty()) "还没有录音。长按悬浮球 2 秒后右滑录音，结束后点「保存到手机」。"
             else "${files.size} 条录音 · 可导出音频到系统文件"
         adapter.notifyDataSetChanged()
     }

@@ -8,10 +8,16 @@
 ## Six core features
 1. Floating-button AI voice input
 2. Chinese-to-English translation and English read-aloud
-3. Hold 3 seconds, swipe left to translate or right to record
+3. Hold 2 seconds, swipe left to translate or right to record
 4. Transcription and history
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
+
+## [0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.65)
+
+The hold threshold is now 2 seconds instead of 3, with progress ring and system haptic feedback. Other gestures, switches, API settings and history remain unchanged.
+
+[0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.65/DouVoice-0.1.65.apk) · [0.1.65 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.65/DouVoice-0.1.65-Plus.apk)
 
 ## [0.1.64](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.64)
 
@@ -84,4 +90,4 @@ If you use a proxy, turn off per-app routing in the proxy client while testing m
 
 ## Local recording and button size
 
-Tap to dictate, or hold for 3 seconds and swipe right to start a separate local recording. Stop, then choose Save or Delete. Saved audio can be played or exported from Local Recordings; it is not automatically uploaded or transcribed. Locking the device or leaving the recording card discards unsaved audio. In version 0.1.34 and later, use the slider in Appearance & Gestures to set the button diameter from 48 to 76 dp. Drag to preview and release to save. Updating keeps your previous size.
+Tap to dictate, or hold for 2 seconds and swipe right to start a separate local recording. Stop, then choose Save or Delete. Saved audio can be played or exported from Local Recordings; it is not automatically uploaded or transcribed. Locking the device or leaving the recording card discards unsaved audio. In version 0.1.34 and later, use the slider in Appearance & Gestures to set the button diameter from 48 to 76 dp. Drag to preview and release to save. Updating keeps your previous size.
