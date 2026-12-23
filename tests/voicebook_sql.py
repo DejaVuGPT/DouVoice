@@ -13,7 +13,7 @@ def add(i,keep=0):
   db.execute(sql['INSERT'],(i,'语音测评内容'*50+str(i),'原始口述'*50,keep))
   db.execute(sql['TRIM'])
 def home():
- return [db.execute(sql['PREVIEW']+end).fetchall() for end in (sql['PLANS']+' LIMIT 5',sql['RECENT'])]
+ return [db.execute(sql['PREVIEW']+end).fetchall() for end in (sql['OPEN_PLANS'],sql['RECENT'])]
 def measurement(label,f,n=200):
  samples=[]
  for i in range(n):
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as path:
   db.execute(sql['REMOVE'],(13,))
  for i in range(110,225):add(i)
  a,b=home()
- assert len(a)==5 and a[0][0]==19 and len(b)==100 and b[0][1]==224 and len(b[0][2])==160
+ assert len(a)==6 and a[0][0]==19 and len(b)==100 and b[0][1]==224 and len(b[0][2])==160
  assert db.execute('select count(*) from notes where kept=1').fetchone()[0]==10
  assert db.execute('select body,raw from notes where id=11').fetchone()==('编辑后','原始口述'*50)
  assert db.execute('select plan,kept from notes where id=13').fetchone()==(0,1)
@@ -74,3 +74,27 @@ db.execute(sql['TOP'],(j,));assert home()[0][0][0]==j
 db.execute(sql['UNKEEP'],(j,));assert home()[0][0][0]==j
 print('PASS raw-first, late AI, deleted and expired records, separate retention, plan priority')
 db.close()
+
+# 0.1.64: upgrade v1 in place; the old records, settings and raw text survive.
+db=sqlite3.connect(':memory:')
+db.execute(sql['CREATE'].replace(',everPinned INTEGER NOT NULL DEFAULT 0',''))
+db.execute(sql['INSERT'],(1,'待置顶正文','原话',0))
+old=db.execute('select id,body,raw from notes').fetchone()
+db.execute('ALTER TABLE notes ADD COLUMN everPinned INTEGER NOT NULL DEFAULT 0')
+assert db.execute('select id,body,raw from notes').fetchone()==old
+assert db.execute(sql['PIN'],(old[0],)).rowcount==1
+assert db.execute(sql['PIN'],(old[0],)).rowcount==1
+assert db.execute('select count(*) from notes').fetchone()[0]==1
+db.execute(sql['UNKEEP'],(old[0],))
+assert db.execute('select kept,everPinned from notes where id=?',(old[0],)).fetchone()==(1,1)
+for i in range(150):
+ db.execute(sql['INSERT'],(i,'记录','',0))
+ db.execute(sql['TRIM'])
+assert db.execute('select body,raw from notes where id=?',(old[0],)).fetchone()==('待置顶正文','原话')
+assert len(db.execute(sql['PREVIEW']+sql['RECENT']).fetchall())==100
+for row in db.execute('select id from notes where kept=0 limit 14').fetchall():db.execute(sql['PLAN'],row)
+assert len(db.execute(sql['PREVIEW']+sql['OPEN_PLANS']).fetchall())==10
+db.execute(sql['DELETE'],(old[0],))
+assert db.execute('select count(*) from notes where id=?',(old[0],)).fetchone()[0]==0
+db.close()
+print('PASS migration v1 -> v2, idempotent pin, permanent history marker, 10 incomplete plans, manual deletion')

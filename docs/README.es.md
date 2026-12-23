@@ -7,10 +7,16 @@
 ## Seis funciones principales
 1. Entrada de voz con IA y botón flotante
 2. Traducción del chino al inglés y lectura en inglés
-3. Pulsación de 3 segundos para grabación local
+3. Pulsación de 3 segundos: izquierda para traducir, derecha para grabar
 4. Transcripción e historial
 5. Planes y notas a partir de registros de voz
 6. Doble toque para captura y OCR local (Plus)
+
+## [0.1.64](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.64)
+
+Las tarjetas muestran «Ver texto completo» solo cuando el contenido no cabe. Fija hasta dos tarjetas con la chincheta izquierda; ciérralas con el botón derecho. El historial conserva y marca los textos fijados. Mantén pulsado tres segundos y desliza a la izquierda para traducir al inglés o a la derecha para grabar localmente; ambas acciones se activan por separado. Hasta diez tareas pendientes, historial plegable y ajustes reorganizados.
+
+[0.1.64](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.64/DouVoice-0.1.64.apk) · [0.1.64 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.64/DouVoice-0.1.64-Plus.apk)
 
 ## [0.1.63](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.63)
 
@@ -77,4 +83,4 @@ Si usas un proxy, desactiva el enrutamiento por aplicación en el cliente mientr
 
 ## Grabación local y tamaño del botón
 
-Toca para dictar o mantén pulsado 3 segundos para iniciar una grabación local. Detén la grabación y elige si quieres guardarla o borrarla. Puedes reproducir o exportar el audio guardado, sin subirlo ni transcribirlo automáticamente. Al bloquear el móvil o salir de la pantalla de grabación se descarta el audio no guardado. A partir de la versión 0.1.34, puedes ajustar el diámetro del botón de 48 a 76 dp con un control deslizante en Apariencia y gestos. Arrastra para ver el cambio y suelta para guardarlo. La actualización conserva el tamaño anterior.
+Toca para dictar o mantén pulsado 3 segundos y desliza a la derecha para grabar. Detén la grabación y elige si quieres guardarla o borrarla. Puedes reproducir o exportar el audio guardado, sin subirlo ni transcribirlo automáticamente. Al bloquear el móvil o salir de la pantalla de grabación se descarta el audio no guardado. A partir de la versión 0.1.34, puedes ajustar el diámetro del botón de 48 a 76 dp con un control deslizante en Apariencia y gestos. Arrastra para ver el cambio y suelta para guardarlo. La actualización conserva el tamaño anterior.

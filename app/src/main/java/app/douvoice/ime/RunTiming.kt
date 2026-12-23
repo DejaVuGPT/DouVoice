@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** One dictation, from opening the entry point to fill confirmation or termination. */
 class RunTiming(c: Context, @JvmField val id: Long, @JvmField val bubble: Boolean, @JvmField val start: Long) {
     var translatedFrom:String? = null
+    internal var draft:VoiceBook.Draft?=null
     @JvmField val context: Context = c.applicationContext
     @JvmField val ended = AtomicBoolean()
     @Volatile @JvmField var asr = -1L

@@ -1,12 +1,12 @@
 package app.douvoice.ime
 
 /** One immutable settings snapshot per recording. Only parse the glossary on first use. */
-class SessionConfig(values: Map<String, *>) {
+class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEnglish:Boolean?=null) {
     private val fields = values.filterKeys { it in KEYS }
     fun getString(name: String, fallback: String) = fields[name] as? String ?: fallback
     fun getBoolean(name: String, fallback: Boolean) = fields[name] as? Boolean ?: fallback
     val enabled = getBoolean("clean", false)
-    val english = Translate.english(enabled, getBoolean(Translate.PREF, false))
+    val english = outputEnglish ?: Translate.english(enabled, getBoolean(Translate.PREF, false))
     private val url = getString("url", Setup.DS)
     private val key = getString("key", "")
     private val model = getString("model", "")

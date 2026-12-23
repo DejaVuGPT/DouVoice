@@ -240,7 +240,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
                 }
             }
         }
-        prefs = SessionConfig(Setup.prefs(this).all)
+        prefs = SessionConfig(Setup.prefs(this).all, if(intent.hasExtra("forceEnglish")) intent.getBooleanExtra("forceEnglish",false) else null)
         polishCall = PolishCall(timing)
     }
 
@@ -567,6 +567,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             if(Translate.shouldRead(prefs.getBoolean(Translate.READ,true),result.translate,result.fill))
                 EnglishSpeech.enqueue(this,result.text)
         }
+        timing.draft=draftRow
         VoiceBook.complete(this,draftRow,originalSpeech,result)
         draftRow=null
         originalSpeech=""

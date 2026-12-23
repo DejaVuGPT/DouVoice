@@ -344,9 +344,9 @@ class Setup : Activity() {
         }
         box = base
         val panel=intent.getStringExtra("panel")
-        if(panel==null || panel=="plans" || panel=="kept"){
+        if(panel==null || panel=="plans" || panel=="kept" || panel=="records"){
             root.removeAllViews()
-            book=BookHome(this,when(panel){"plans"->1;"kept"->2;else->0}).also { it.mount(root);it.restore(b) }
+            book=BookHome(this,when(panel){"plans"->1;"kept"->2;"records"->3;else->0}).also { it.mount(root);it.restore(b) }
             return
         }
         when (panel) {
@@ -369,7 +369,7 @@ class Setup : Activity() {
     }
 
     private fun mainPage(p: SharedPreferences) {
-        banner()
+        header("设置")
         // Permission problems surface here instead of needing to dig.
         card()
         box.background = rounded(Palette.WARNING, Palette.RADIUS_CARD)
@@ -377,14 +377,14 @@ class Setup : Activity() {
         warningRow = row("需要处理权限", state()) { openPanel("check") }.apply { title.setTypeface(null, Typeface.BOLD) }
         warning?.visibility = if (needsAction()) View.VISIBLE else View.GONE
 
-        card(); title("听写")
+        card(); title("输入与翻译")
         if (Build.VERSION.SDK_INT >= 33) {
             toggle("语音悬浮球", p.getBoolean("bubble", true)).setOnCheckedChangeListener { _, on ->
                 p.edit().putBoolean("bubble", on).apply()
                 if (on && Bubble.instance == null) { toast("请开启系统无障碍"); openPanel("check") }
                 else sync()
             }
-            caption("点球听写，点 ✓ 填入；长按 3 秒开始本地录音。")
+            caption("单击悬浮球进行中文听写。长按功能在「外观与手势」中设置。")
             if (ScreenTextBridge.available()) {
                 toggle("双击截屏取字", p.getBoolean("doubleTapOcr", true)).setOnCheckedChangeListener { _, on ->
                     p.edit().putBoolean("doubleTapOcr", on).apply()
@@ -392,26 +392,46 @@ class Setup : Activity() {
                 caption("关闭后单击直接听写，无需等待第二次点击。")
             }
         } else caption("此系统可使用豆豆语音键盘，请在「权限」中启用。")
-        row("本地录音", "已保存到手机的录音") { startActivity(Intent(this, LocalRecordLibrary::class.java)) }
+        languageRow = row("备用键盘语言与英文朗读", languageLabel(p)) { chooseLanguage(p) }
         draft = row("复制未填入的草稿", "上次听写没有填入，可复制到剪贴板", Trail.NONE, ::clip).apply {
             view.visibility = if (BubbleCapture.recovery == null) View.GONE else View.VISIBLE
         }
 
-        card(); title("服务")
+        if(Build.VERSION.SDK_INT>=33){
+            card();title("外观与手势")
+            row("悬浮球与长按功能","大小、透明度、位置、长按 3 秒左右滑动"){openPanel("bubble")}
+        }
+        card();title("AI 服务与模型")
         asrRow = row("语音转写", asrSummary(p)) { openPanel("asr") }
-        languageRow = row("输出语言", languageLabel(p)) { chooseLanguage(p) }
         polishRow = row("AI 润色", polishSummary(p)) { openPanel("polish") }
+        card();title("专用词库")
         termsRow = row("专用词库", "") { openPanel("terms") }
-        if (Build.VERSION.SDK_INT >= 33) row("悬浮球外观与手势", "大小、透明度、位置、灵敏度") { openPanel("bubble") }
-        permissions = row("权限", "") { openPanel("check") }
 
-        card(); title("关于")
-        updateRows()
+        card();title("权限与诊断")
+        permissions = row("权限与备用键盘", "") { openPanel("check") }
         row("故障记录", "最近 1000 条事件，只存本机，可导出") { openPanel("diagnostics") }
+        card(); title("版本与关于")
+        updateRows()
         label("推荐链接", Palette.CAPTION_SP, true).apply { setPadding(0, dp(14), 0, dp(2)) }
         row("GrokBot", "打开邀请链接", Trail.LINK) { openInvitation("https://t.co/4sa9wf1W3D") }
         row("Hark Pro", "打开邀请链接", Trail.LINK) { openInvitation("https://hark.com/r/U2RK3K") }
         caption("以上为邀请链接，与语音输入功能无关。")
+        val nav=LinearLayout(this).apply {gravity=Gravity.CENTER;setBackgroundColor(Palette.SURFACE)}
+        for((name,action) in listOf<Pair<String,()->Unit>>("首页" to {
+            if(intent.getBooleanExtra("fromRecords",false))setResult(RESULT_OK,Intent().putExtra("home",true))
+            finish()
+        },"记录" to {
+            if(!intent.getBooleanExtra("fromRecords",false))startActivity(Intent(this,Setup::class.java).putExtra("panel","records"))
+            finish()
+        },"设置" to {})){
+            nav.addView(TextView(this).apply {
+                text=name;gravity=Gravity.CENTER;minHeight=dp(48);textSize=14f
+                setTextColor(if(name=="设置")Palette.PRIMARY else Palette.SECONDARY)
+                if(name=="设置"){setTypeface(null,Typeface.BOLD);isSelected=true}
+                else {background=ripple(null);setOnClickListener{action()}}
+            },LinearLayout.LayoutParams(0,dp(56),1f))
+        }
+        footer.visibility=View.VISIBLE;footer.addView(nav)
         sync()
     }
 
@@ -569,6 +589,10 @@ class Setup : Activity() {
         }
         box = parent
         button("恢复默认位置") { p.edit().remove("horizontal").remove("left").remove("height").apply(); toast("已恢复默认位置") }
+        card(); title("长按 3 秒")
+        toggle("中译英",p.getBoolean(HoldActions.TRANSLATE,true)).setOnCheckedChangeListener { _,on -> p.edit().putBoolean(HoldActions.TRANSLATE,on).apply() }
+        toggle("本地录音",p.getBoolean(HoldActions.RECORD,true)).setOnCheckedChangeListener { _,on -> p.edit().putBoolean(HoldActions.RECORD,on).apply() }
+        caption("两个开启：长按后左滑中译英、右滑录音；只开启一个：长按后松手直接进入；全部关闭：停用长按。未满 3 秒可拖动悬浮球。")
         card(); title("触控灵敏度")
         caption("上下左右自由拖动，松手即保存位置。手指容易晃动时选防误触。")
         val group = RadioGroup(this)
@@ -625,6 +649,7 @@ class Setup : Activity() {
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
+        if(request==64 && result==RESULT_OK && data?.getBooleanExtra("home",false)==true){finish();return}
         if (request != 43 || result != RESULT_OK) return
         val uri = data?.data ?: return
         val report = VoiceJournal.report(this)
@@ -968,7 +993,7 @@ class Setup : Activity() {
         card()
         val enableEnglish = intent.getBooleanExtra("enableEnglish", false)
         val clean = toggle("AI 润色", enableEnglish || p.getBoolean("clean", false))
-        caption("开启后，转写文字会发送到所选润色服务，按 Echo 1.5.0 方式整理；失败时填入原文并提示原因。完整句子可能提前发送，取消无法撤回已发送的文字。")
+        caption("开启后，转写文字会发送到所选润色服务，按 Echo 语义方式整理；失败时保留原文、不自动填入。已经发送给服务商的转写文字无法撤回。")
         val outer = base
         val polishGroup = vertical()
         outer.addView(polishGroup)

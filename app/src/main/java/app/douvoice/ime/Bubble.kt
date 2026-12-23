@@ -93,8 +93,46 @@ class Bubble : AccessibilityService() {
         if (window >= 0 && window == activeWindow() && dot != null && screenAllowed(window)) dot?.performClick()
     }
 
+    private var holdReady=false
+    private var holdHint:TextView?=null
     private val holdTimer = Runnable {
-        if (hold.timer(SystemClock.uptimeMillis()) == BubbleGesture.Outcome.RECORD) beginLocalRecording(true)
+        if (hold.pending() && SystemClock.uptimeMillis()>=hold.deadline()) activateHold()
+    }
+    private fun holdModes():Pair<Boolean,Boolean>{
+        val p=Setup.prefs(this)
+        return p.getBoolean(HoldActions.TRANSLATE,true) to p.getBoolean(HoldActions.RECORD,true)
+    }
+    private fun activateHold(){
+        if(holdReady || !hold.pending())return
+        val (en,rec)=holdModes()
+        holdReady=true
+        if(en || rec) showHoldHint(HoldActions.hint(en,rec))
+    }
+    private fun showHoldHint(message:String){
+        val a=params?:return
+        val manager=wm?:return
+        holdHint?.let{it.text=message;return}
+        val view=TextView(this).apply {
+            text=message;textSize=14f;gravity=Gravity.CENTER
+            setTextColor(Color.WHITE);setPadding(dp(8),dp(8),dp(8),dp(8))
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(Palette.RECORDING_SURFACE);cornerRadius=dp(16).toFloat()}
+        }
+        val d=resources.displayMetrics
+        val width=minOf(dp(250),d.widthPixels-dp(16))
+        val p=WindowManager.LayoutParams(width,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT)
+        p.gravity=Gravity.TOP or Gravity.LEFT;p.x=(a.x+a.width/2-width/2).coerceIn(dp(8),maxOf(dp(8),d.widthPixels-width-dp(8)))
+        p.y=(a.y-dp(62)).coerceAtLeast(dp(48))
+        try{manager.addView(view,p);holdHint=view}catch(_:RuntimeException){}
+    }
+    private fun clearHoldHint(){holdHint?.let { runCatching{wm?.removeViewImmediate(it)} };holdHint=null}
+    private fun performHold(action:HoldActions.Action){
+        if(holdWindow!=activeWindow() || locked())return
+        when(action){
+            HoldActions.Action.RECORD->beginLocalRecording(true)
+            HoldActions.Action.TRANSLATE->begin(true)
+            else->Unit
+        }
     }
 
     private val changes = SharedPreferences.OnSharedPreferenceChangeListener { p, k ->
@@ -207,16 +245,19 @@ class Bubble : AccessibilityService() {
     override fun onConfigurationChanged(c: android.content.res.Configuration) {
         super.onConfigurationChanged(c)
         dismissCopy()
+        clearPinned()
         schedule()
     }
 
     override fun onInterrupt() {
+        clearPinned()
         cancel()
         clearScreen()
         hide()
     }
 
     override fun onDestroy() {
+        clearPinned()
         EnglishSpeech.stop()
         Setup.prefs(this).unregisterOnSharedPreferenceChangeListener(changes)
         clearRetry()
@@ -327,8 +368,11 @@ class Bubble : AccessibilityService() {
         if ((!p.getBoolean("bubble", true) && !preview) || busy || localRecording || screenReading || ScreenTextBridge.previewing() || locked()) {
             state = if (localRecording) "正在本地录音" else if (busy) "正在录音或整理" else "悬浮球已关闭或屏幕锁定"
             hide()
+            if((busy || localRecording) && !locked() && p.getBoolean("bubble",true)) showPinnedCount()
+            else clearPinnedCount()
             return
         }
+        clearPinnedCount()
         if (Build.VERSION.SDK_INT < 33 && !preview) {
             state = "悬浮球需要 Android 13 或以上"
             hide()
@@ -379,7 +423,7 @@ class Bubble : AccessibilityService() {
             private val ring = Paint(Paint.ANTI_ALIAS_FLAG)
             override fun onDraw(canvas: Canvas) {
                 super.onDraw(canvas)
-                if (!hold.pending()) return
+                if (!hold.pending() || holdModes().let{!it.first && !it.second}) return
                 val inset = dp(5).toFloat()
                 val angle = 360 * hold.fraction(SystemClock.uptimeMillis())
                 ring.style = Paint.Style.STROKE
@@ -398,10 +442,33 @@ class Bubble : AccessibilityService() {
         v.scaleType = ImageView.ScaleType.FIT_CENTER
         v.setPadding(0, 0, 0, 0)
         v.setBackgroundColor(Color.TRANSPARENT)
-        v.contentDescription = if (ScreenTextBridge.available()) "单击听写，快速双击截屏取字，按住三秒本地录音"
-            else "单击听写，按住三秒本地录音"
+        v.contentDescription = if (ScreenTextBridge.available()) "单击中文听写，快速双击截屏取字，按住三秒选择功能"
+            else "单击中文听写，按住三秒选择功能"
         v.setOnClickListener { begin() }
-        v.setOnLongClickListener { beginLocalRecording(false); true }
+        v.setOnLongClickListener {
+            val (en,rec)=holdModes()
+            when {
+                rec && !en -> beginLocalRecording(false)
+                en && !rec -> begin(true)
+                en && rec -> toast("长按 3 秒后左滑中译英、右滑本地录音")
+            };true
+        }
+        v.accessibilityDelegate=object:View.AccessibilityDelegate(){
+            private val translateAction=0x0102D601
+            private val recordAction=0x0102D602
+            override fun onInitializeAccessibilityNodeInfo(host:View,info:AccessibilityNodeInfo){
+                super.onInitializeAccessibilityNodeInfo(host,info)
+                val (en,rec)=holdModes()
+                if(en)info.addAction(AccessibilityNodeInfo.AccessibilityAction(translateAction,"中译英"))
+                if(rec)info.addAction(AccessibilityNodeInfo.AccessibilityAction(recordAction,"本地录音"))
+            }
+            override fun performAccessibilityAction(host:View,action:Int,args:Bundle?):Boolean {
+                val (en,rec)=holdModes()
+                if(action==translateAction && en){begin(true);return true}
+                if(action==recordAction && rec){beginLocalRecording(false);return true}
+                return super.performAccessibilityAction(host,action,args)
+            }
+        }
         v.setOnTouchListener(Drag())
         val a = WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
@@ -417,7 +484,7 @@ class Bubble : AccessibilityService() {
             state = "悬浮球已显示"
             if (!preview && !p.getBoolean("recordingGestureExplained", false)) {
                 p.edit().putBoolean("recordingGestureExplained", true).apply()
-                toast("单击听写，长按 3 秒本地录音")
+                toast("单击中文听写，长按 3 秒后左右滑动选择功能")
             }
         } catch (e: RuntimeException) {
             state = "系统未允许绘制悬浮球 · " + e.javaClass.simpleName
@@ -449,7 +516,7 @@ class Bubble : AccessibilityService() {
                     secondTap = useDoubleTap && screenTap.takeSecond(e.downTime, holdWindow)
                     h.removeCallbacks(delayedTap)
                     hold.start(e.downTime)
-                    h.postAtTime(holdTimer, hold.deadline())
+                    if(holdModes().let{it.first || it.second})h.postAtTime(holdTimer, hold.deadline())
                     v.invalidate()
                     x = e.rawX
                     y = e.rawY
@@ -468,7 +535,15 @@ class Bubble : AccessibilityService() {
                     v.isPressed = false
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (multiTouch || !dragging && distance(e) <= slop) return true
+                    if(multiTouch)return true
+                    if(!dragging && hold.pending() && e.eventTime>=hold.deadline())activateHold()
+                    if(holdReady){
+                        val (en,rec)=holdModes()
+                        val choice=HoldActions.choose(en,rec,e.rawX-x,e.rawY-y,dp(20).toFloat())
+                        showHoldHint(HoldActions.hint(en,rec,choice))
+                        return true
+                    }
+                    if (!dragging && distance(e) <= slop) return true
                     cancelHold()
                     dragging = true
                     val d = resources.displayMetrics
@@ -481,10 +556,15 @@ class Bubble : AccessibilityService() {
                     v.isPressed = false
                     v.alpha = BubbleRules.alpha(p.getInt("transparency", 45))
                     h.removeCallbacks(holdTimer)
+                    val longPress=hold.pending() && e.eventTime>=hold.deadline()
+                    val (en,rec)=holdModes()
+                    val selection=if(longPress && !dragging && !multiTouch)
+                        HoldActions.choose(en,rec,e.rawX-x,e.rawY-y,dp(20).toFloat()) else HoldActions.Action.NONE
                     val action = hold.release(e.eventTime, !dragging && !multiTouch && distance(e) <= slop)
+                    clearHoldHint();holdReady=false
                     v.invalidate()
                     if (!dragging) {
-                        if (action == BubbleGesture.Outcome.RECORD) beginLocalRecording(true)
+                        if (longPress){cancelScreenTap();performHold(selection)}
                         else if (action == BubbleGesture.Outcome.TAP) {
                             val window = activeWindow()
                             if (!useDoubleTap || window < 0 || SystemClock.uptimeMillis() < previewUntil) v.performClick()
@@ -521,6 +601,8 @@ class Bubble : AccessibilityService() {
     private fun cancelHold() {
         h.removeCallbacks(holdTimer)
         hold.cancel()
+        holdReady=false
+        clearHoldHint()
         dot?.invalidate()
     }
 
@@ -530,22 +612,76 @@ class Bubble : AccessibilityService() {
     }
 
     private var previewCard:ResultPreview?=null
+    private val pinnedCards=ArrayList<ResultPreview>()
+    private val pinnedRows=HashMap<ResultPreview,Long>()
+    internal fun isPinned(id:Long)=pinnedRows.containsValue(id)
+    internal fun removePinnedRow(id:Long){pinnedRows.entries.firstOrNull{it.value==id}?.key?.let(::removePreview)}
+    private var pinnedCount:TextView?=null
     private fun dismissCopy() {
         previewCard?.close()
         previewCard=null
     }
+    private fun removePreview(card:ResultPreview){
+        if(previewCard===card)previewCard=null
+        pinnedCards.remove(card)
+        val changed=pinnedRows.remove(card)!=null
+        card.close()
+        if(changed)VoiceBook.changed?.invoke()
+        params?.let(::positionCopy)
+        schedule()
+    }
+    private fun clearPinned(){
+        pinnedCards.toList().forEach{it.close()};pinnedCards.clear();pinnedRows.clear();clearPinnedCount();VoiceBook.changed?.invoke()
+    }
+    private fun clearPinnedCount(){pinnedCount?.let{runCatching{wm?.removeViewImmediate(it)}};pinnedCount=null}
+    private fun showPinnedCount(){
+        if(pinnedCards.isEmpty() || pinnedCount!=null)return
+        val v=TextView(this).apply{
+            text="📌 "+pinnedCards.size;textSize=12f;setTextColor(Color.WHITE)
+            setPadding(dp(8),dp(6),dp(8),dp(6))
+            background=android.graphics.drawable.GradientDrawable().apply{setColor(Palette.RECORDING_SURFACE);cornerRadius=dp(12).toFloat()}
+        }
+        val p=WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_SECURE,PixelFormat.TRANSLUCENT)
+        p.gravity=Gravity.TOP or Gravity.RIGHT;p.y=dp(48);p.x=dp(8)
+        try{val manager=wm?:return;manager.addView(v,p);pinnedCount=v}catch(_:RuntimeException){}
+    }
+    private fun pinPreview(card:ResultPreview,timing:RunTiming){
+        if(pinnedCards.contains(card)){removePreview(card);return}
+        if(previewCard!==card || locked())return
+        if(!Preview64Rules.canPin(pinnedCards.size)){toast("最多固定两条，请先关闭一条");return}
+        card.pinPending(true)
+        VoiceBook.pin(this,timing.draft){id->
+            card.pinPending(false)
+            if(id==null){if(previewCard===card)toast("无法保存置顶记录，请在语音记录中重试");return@pin}
+            if(previewCard!==card || locked())return@pin
+            if(!Preview64Rules.canPin(pinnedCards.size))return@pin
+            if(pinnedRows.containsValue(id)){removePreview(card);return@pin}
+            previewCard=null;card.setPinned(true);pinnedCards.add(card);pinnedRows[card]=id
+            VoiceBook.changed?.invoke()
+            params?.let(::positionCopy)
+        }
+    }
+    private fun createPreview(value:String,timing:RunTiming,recovery:Boolean)=
+        ResultPreview(this,value,timing.translatedFrom,recovery,::removePreview,{pinPreview(it,timing)},{card->
+            if(pinnedCards.contains(card))params?.let(::positionCopy)
+        })
     private fun positionCopy(a:WindowManager.LayoutParams) {
         val manager=wm ?:return
+        var top=dp(48)
+        pinnedCards.toList().forEach{top+=it.showPinned(manager,top)+dp(8)}
         previewCard?.show(manager,a)
     }
     private fun showRecovery(value:String,timing:RunTiming) {
         if(locked() || busy) return
         dismissCopy()
-        previewCard=ResultPreview(this,value,timing.translatedFrom,true,::dismissCopy)
+        previewCard=createPreview(value,timing,true)
         if(dot!=null)params?.let { positionCopy(it) }
     }
     private fun hide() {
         dismissCopy()
+        pinnedCards.forEach{it.suspendCard()}
+        if(!busy && !localRecording || locked())clearPinnedCount()
         cancelScreenTap()
         cancelHold()
         dragging = false
@@ -674,7 +810,7 @@ class Bubble : AccessibilityService() {
         }
     }
 
-    private fun begin() {
+    private fun begin(forceEnglish:Boolean=false) {
         EnglishSpeech.stop()
         if (localRecording || busy || screenReading || ScreenTextBridge.previewing()) return
         if (SystemClock.uptimeMillis() < previewUntil) {
@@ -684,7 +820,7 @@ class Bubble : AccessibilityService() {
         val window = activeWindow()
         val n = focusedIn(window)
         val e = editor()
-        if (retryText != null && SystemClock.uptimeMillis() < retryUntil && retryText === BubbleCapture.recovery) {
+        if (!forceEnglish && retryText != null && SystemClock.uptimeMillis() < retryUntil && retryText === BubbleCapture.recovery) {
             val pkg = retryPackage
             if (pkg != null && ((e != null && pkg == e.packageName) || pkg == nodePackage(n))) {
                 retryCurrent(n, e, window)
@@ -733,7 +869,7 @@ class Bubble : AccessibilityService() {
             "$recentEpoch:$originalWindow:$originalPackage:$originalField:$recentNode" else null
         val request = Intent(this, BubbleCapture::class.java).putExtra("task", task).putExtra("startedAt", startedAt)
             .putExtra("token", token).putExtra("bubbleSize", diameter).putExtra("y", y).putExtra("x", x)
-            .putExtra("app", Flow.appLabel(this, originalPackage)).putExtra("search", search)
+            .putExtra("app", Flow.appLabel(this, originalPackage)).putExtra("search", search).putExtra("forceEnglish",forceEnglish)
         try {
             val card = CaptureCard(this, request)
             activeCard = card
@@ -839,7 +975,7 @@ class Bubble : AccessibilityService() {
         if(originalPackage==null || Build.VERSION.SDK_INT<33) {
             timing.finish(COMPLETED)
             cancel()
-            previewCard=ResultPreview(this,value,timing.translatedFrom,false,::dismissCopy)
+            previewCard=createPreview(value,timing,false)
             schedule()
             return
         }

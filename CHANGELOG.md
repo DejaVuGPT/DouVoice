@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.1.64
+
+- 悬浮结果卡片按实际文字溢出显示「查看全文」，左图钉右关闭；临时固定最多两条，二次录音收缩，历史保留红色曾置顶标识。
+- 长按 3 秒左中译英、右本地录音；两个开关独立可选，双关停用，单开直接进入，不影响单击、双击及拖动。
+- 首页最多 10 条未完成计划，最近语音折叠并记忆，历史与本地录音集中管理；重新分组设置，修正过时的润色错误说明。
+- 保留原社区身份、服务配置和核心输入法逻辑。SQLite 非破坏性迁移。详见 [0.1.64 说明](docs/RELEASE-0.1.64.md)。
+
 ## 0.1.63 更新内容
 
 本版参考 [Echo 1.6.0](https://github.com/robbin/echo/releases/tag/v1.6.0)、[1.6.1](https://github.com/robbin/echo/releases/tag/v1.6.1)、[1.6.2](https://github.com/robbin/echo/releases/tag/v1.6.2)、[1.7.0](https://github.com/robbin/echo/releases/tag/v1.7.0) 和 [2.0.0](https://github.com/robbin/echo/releases/tag/v2.0.0) 中适用于安卓的改进，保留原有六项核心功能。
