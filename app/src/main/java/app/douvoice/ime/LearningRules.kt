@@ -5,8 +5,8 @@ import org.json.JSONObject
 import java.util.Locale
 
 /** Only explicit user-edited records can justify corrections. Other history is terminology-only. */
-data class LearningSample(val id:Long,val before:String,val after:String,val raw:String="",val edited:Boolean=false,val known:Boolean=false)
-data class LearningInput(val id:Long,val before:String,val after:String,val edited:Boolean,val known:Boolean)
+data class LearningSample @JvmOverloads constructor(val id:Long,val before:String,val after:String,val raw:String="",val edited:Boolean=false,val known:Boolean=false,val revision:Long=0)
+data class LearningInput @JvmOverloads constructor(val id:Long,val before:String,val after:String,val edited:Boolean,val known:Boolean,val revision:Long=0)
 data class LearnedRule @JvmOverloads constructor(val kind:String,val wrong:String="",val right:String="",val cue:String="",val style:String="",val evidence:Int=0,val enabled:Boolean=true,val manual:Boolean=false) {
     val key:String get()=listOf(kind,wrong.lowercase(Locale.ROOT),right.lowercase(Locale.ROOT),cue.lowercase(Locale.ROOT),style).joinToString("|")
     val title:String get()=when(kind){
@@ -53,7 +53,7 @@ object LearningRules {
         val a=if(s.edited)clip(before) else ""
         val b=clip(after)
         if(b.isBlank() || s.edited && (a.isBlank() || a==b))return null
-        return LearningInput(s.id,a,b,s.edited,s.known)
+        return LearningInput(s.id,a,b,s.edited,s.known,s.revision)
     }
     @JvmStatic fun valid(r:LearnedRule):Boolean=when(r.kind){
         "word"-> r.evidence>=1 && term(r.right) && r.wrong.isEmpty() && r.cue.isEmpty() && r.style.isEmpty()
@@ -95,6 +95,14 @@ object LearningRules {
             "emphasis"->Regex("([\\p{IsHan}]{1,3})\\1").find(s.after)?.value?.let{s.before.contains(it)}==true
             else->false
         }
+    }
+    @JvmStatic fun validResponse(response:String):Boolean {
+        if(response.length>24000)return false
+        val text=response.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()
+        return try {
+            val arr=JSONObject(text).optJSONArray("rules") ?:return false
+            (0 until arr.length()).all { arr.optJSONObject(it)!=null }
+        } catch(_:Exception){false}
     }
     @JvmStatic fun parse(response:String,inputs:List<LearningInput>):List<LearnedRule> {
         if(response.length>24000)return emptyList()

@@ -10,7 +10,7 @@ import java.util.concurrent.Executors
 
 internal data class Note(val id:Long,val time:Long,val body:String,val kept:Boolean,val plan:Boolean,val done:Boolean,val raw:String="",val everPinned:Boolean=false,val modelBody:String="")
 internal object VoiceBook {
-    private const val CREATE = "CREATE TABLE notes(id INTEGER PRIMARY KEY AUTOINCREMENT,stamp INTEGER NOT NULL,body TEXT NOT NULL,raw TEXT NOT NULL,kept INTEGER NOT NULL DEFAULT 0,plan INTEGER NOT NULL DEFAULT 0,done INTEGER NOT NULL DEFAULT 0,priority INTEGER NOT NULL DEFAULT 0,everPinned INTEGER NOT NULL DEFAULT 0,sourceKind INTEGER NOT NULL DEFAULT 0,modelBody TEXT NOT NULL DEFAULT '')"
+    private const val CREATE = "CREATE TABLE notes(id INTEGER PRIMARY KEY AUTOINCREMENT,stamp INTEGER NOT NULL,body TEXT NOT NULL,raw TEXT NOT NULL,kept INTEGER NOT NULL DEFAULT 0,plan INTEGER NOT NULL DEFAULT 0,done INTEGER NOT NULL DEFAULT 0,priority INTEGER NOT NULL DEFAULT 0,everPinned INTEGER NOT NULL DEFAULT 0,sourceKind INTEGER NOT NULL DEFAULT 0,modelBody TEXT NOT NULL DEFAULT '',learningVersion INTEGER NOT NULL DEFAULT 1,analyzedVersion INTEGER NOT NULL DEFAULT 0)"
     private const val CREATE_LEARNING = "CREATE TABLE IF NOT EXISTS learn_edits(noteId INTEGER PRIMARY KEY,stamp INTEGER NOT NULL,beforeText TEXT NOT NULL,afterText TEXT NOT NULL,rawText TEXT NOT NULL,known INTEGER NOT NULL)"
     private const val PRUNE_LEARNING = "DELETE FROM learn_edits WHERE noteId NOT IN (SELECT id FROM notes) OR noteId IN (SELECT noteId FROM learn_edits ORDER BY stamp DESC,noteId DESC LIMIT -1 OFFSET 120)"
     private const val TRIM = "DELETE FROM notes WHERE kept=0 AND id IN (SELECT id FROM notes WHERE kept=0 ORDER BY id DESC LIMIT -1 OFFSET 100)"
@@ -25,7 +25,7 @@ internal object VoiceBook {
     private var helper:SQLiteOpenHelper?=null
     var changed:(()->Unit)?=null
     private fun db(c:Context):SQLiteDatabase {
-        if(helper==null) helper=object:SQLiteOpenHelper(c,"voice-notes.db",null,3) {
+        if(helper==null) helper=object:SQLiteOpenHelper(c,"voice-notes.db",null,4) {
             override fun onCreate(d:SQLiteDatabase) {
                 d.execSQL(CREATE)
                 d.execSQL(CREATE_LEARNING)
@@ -38,6 +38,10 @@ internal object VoiceBook {
                     d.execSQL("ALTER TABLE notes ADD COLUMN sourceKind INTEGER NOT NULL DEFAULT 0")
                     d.execSQL("ALTER TABLE notes ADD COLUMN modelBody TEXT NOT NULL DEFAULT ''")
                     d.execSQL(CREATE_LEARNING)
+                }
+                if(a<4){
+                    d.execSQL("ALTER TABLE notes ADD COLUMN learningVersion INTEGER NOT NULL DEFAULT 1")
+                    d.execSQL("ALTER TABLE notes ADD COLUMN analyzedVersion INTEGER NOT NULL DEFAULT 0")
                 }
             }
         }
@@ -64,7 +68,7 @@ internal object VoiceBook {
     }
     // Only the serial database queue accesses the generated row number.
     class Draft { internal var id=0L }
-    private const val FINALIZE = "UPDATE notes SET body=?,raw=body WHERE id=? AND raw='' AND body<>?"
+    private const val FINALIZE = "UPDATE notes SET body=?,raw=body,learningVersion=learningVersion+1 WHERE id=? AND raw='' AND body<>?"
     private const val EDIT = "UPDATE notes SET raw=CASE WHEN raw='' THEN body ELSE raw END,body=?,kept=1 WHERE id=?"
     fun begin(c:Context,text:String):Draft {
         val draft=Draft()
@@ -115,7 +119,7 @@ internal object VoiceBook {
                             it.bindString(1,value);it.bindLong(2,draft.id);it.bindString(3,value);it.executeUpdateDelete()>0
                         }
                         // Do not mark an already human-edited or removed row as AI output.
-                        d.execSQL("UPDATE notes SET sourceKind=?,modelBody=? WHERE id=? AND sourceKind=1 AND body=? AND (raw='' OR raw=?) AND NOT EXISTS(SELECT 1 FROM learn_edits WHERE noteId=?)",
+                        d.execSQL("UPDATE notes SET sourceKind=?,modelBody=?,learningVersion=learningVersion+1 WHERE id=? AND sourceKind=1 AND body=? AND (raw='' OR raw=?) AND NOT EXISTS(SELECT 1 FROM learn_edits WHERE noteId=?)",
                             arrayOf<Any>(if(r.fill)2 else 4,if(r.fill)value else "",draft.id,value,raw,draft.id))
                         d.setTransactionSuccessful();changed
                     }finally{d.endTransaction()}
@@ -154,6 +158,7 @@ internal object VoiceBook {
                 d.compileStatement(EDIT).use { stmt ->
                     stmt.bindString(1,text);stmt.bindLong(2,id);saved=stmt.executeUpdateDelete()==1
                 }
+                if(saved && previous!=text)d.execSQL("UPDATE notes SET learningVersion=learningVersion+1 WHERE id=?",arrayOf(id))
                 if(saved && sample!=null){
                     val x=sample!!
                     d.execSQL("INSERT OR REPLACE INTO learn_edits(noteId,stamp,beforeText,afterText,rawText,known) VALUES(?,?,?,?,?,?)",
@@ -165,17 +170,33 @@ internal object VoiceBook {
             }
         }
     }
-    /** Edits are high-priority evidence; other history is a term candidate only. No audio is read. */
-    fun learning(c:Context,show:(List<LearningSample>)->Unit)=run(c,{
-        val rows=ArrayList<LearningSample>()
-        it.rawQuery("SELECT noteId,beforeText,afterText,rawText,known FROM learn_edits ORDER BY stamp DESC LIMIT 30",null).use{cur->
-            while(cur.moveToNext())rows.add(LearningSample(cur.getLong(0),cur.getString(1),cur.getString(2),cur.getString(3),true,cur.getInt(4)!=0))
+    private const val PENDING_EDITS = "SELECT e.noteId,e.beforeText,e.afterText,e.rawText,e.known,n.learningVersion FROM learn_edits e JOIN notes n ON n.id=e.noteId WHERE n.learningVersion!=n.analyzedVersion ORDER BY e.stamp DESC,e.noteId DESC"
+    private const val PENDING_TERMS = "SELECT id,body,raw,learningVersion FROM notes WHERE sourceKind NOT IN (1,3) AND learningVersion!=analyzedVersion AND id NOT IN (SELECT noteId FROM learn_edits) ORDER BY id DESC"
+    private const val MARK_ANALYZED = "UPDATE notes SET analyzedVersion=? WHERE id=? AND learningVersion=?"
+    private const val COUNT_ANALYZED = "SELECT count(*) FROM notes WHERE analyzedVersion>0 AND learningVersion=analyzedVersion"
+    data class LearningBatch(val inputs:List<LearningInput>,val pending:Int,val analyzed:Int)
+    /** Only current, unprocessed revisions; prioritize human edits. No audio is read. */
+    fun learning(c:Context,show:(LearningBatch)->Unit)=run(c,{d->
+        val rows=ArrayList<LearningInput>()
+        var pending=0
+        fun add(sample:LearningSample){
+            val input=LearningRules.input(sample)?:return
+            pending++
+            if(rows.size<LearningRules.SAMPLE_LIMIT)rows.add(input)
         }
-        it.rawQuery("SELECT id,body,raw FROM notes WHERE sourceKind!=3 AND id NOT IN (SELECT noteId FROM learn_edits) ORDER BY id DESC LIMIT 30",null).use{cur->
-            while(cur.moveToNext())rows.add(LearningSample(cur.getLong(0),"",cur.getString(1),cur.getString(2),false,false))
+        d.rawQuery(PENDING_EDITS,null).use{cur->
+            while(cur.moveToNext())add(LearningSample(cur.getLong(0),cur.getString(1),cur.getString(2),cur.getString(3),true,cur.getInt(4)!=0,cur.getLong(5)))
         }
-        rows
+        d.rawQuery(PENDING_TERMS,null).use{cur->
+            while(cur.moveToNext())add(LearningSample(cur.getLong(0),"",cur.getString(1),cur.getString(2),false,false,cur.getLong(3)))
+        }
+        val analyzed=d.rawQuery(COUNT_ANALYZED,null).use{if(it.moveToFirst())it.getInt(0)else 0}
+        LearningBatch(rows,pending,analyzed)
     }){show(it)}
+    /** A late analysis cannot hide a record the user edited while it was running. */
+    fun markAnalyzed(c:Context,inputs:List<LearningInput>,failed:()->Unit,after:()->Unit)=write(c,after,failed){
+        for(input in inputs)it.execSQL(MARK_ANALYZED,arrayOf(input.revision,input.id,input.revision))
+    }
     /** A rate over retained completed records only; absence of an edit isn't proof of correctness. */
     fun learningStats(c:Context,show:(IntArray)->Unit)=run(c,{d->
         val now=System.currentTimeMillis();val week=7L*24*60*60*1000
@@ -186,7 +207,7 @@ internal object VoiceBook {
         }
         out
     }){show(it)}
-    fun clearLearning(c:Context,after:()->Unit)=write(c,after){it.execSQL("DELETE FROM learn_edits")}
+    fun clearLearning(c:Context,after:()->Unit)=write(c,after){it.execSQL("DELETE FROM learn_edits");it.execSQL("UPDATE notes SET analyzedVersion=0")}
     enum class Action(val sql:String) {
         PLAN("UPDATE notes SET plan=1,kept=1,done=0,priority=(SELECT coalesce(max(priority),0)+1 FROM notes WHERE plan=1 AND done=0) WHERE id=?"),
         TOP("UPDATE notes SET priority=(SELECT coalesce(max(priority),0)+1 FROM notes WHERE plan=1 AND done=0),done=0 WHERE id=? AND plan=1"),

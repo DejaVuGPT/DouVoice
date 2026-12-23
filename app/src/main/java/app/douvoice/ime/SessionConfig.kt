@@ -45,7 +45,9 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
         if(!EchoPolisher.reasoningEnabled(effort))body.put("temperature",EchoPolisher.TEMPERATURE)
         val host=try{java.net.URI(url).host}catch(_:Exception){null}
         PolishReasoning.apply(body,host,Net.isGo(url),model,effort)
-        return LearningRules.parse(transport.send(body,call),inputs)
+        val result=transport.send(body,call)
+        check(LearningRules.validResponse(result)) { "Invalid learning response" }
+        return LearningRules.parse(result,inputs)
     }
 
     /** Explicit history actions override the live language and never borrow live context. */

@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.68)
+
+Incremental AI learning: select or deselect the entire current batch (up to 20 snippets), see the count, and confirm before sending. Successfully analyzed unchanged records are skipped; new or edited records become eligible. Failed, canceled or invalid responses stay pending. Older versions did not record per-item analysis status. History and manual dictionary remain intact.
+
+[0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68.apk) · [0.1.68 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68-Plus.apk)
+
 ## [0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.67)
 
 Reviewable AI learning: compare actual manual edits with dictation output, choose up to 20 locally screened snippets, explicitly approve sending them to the configured model, and approve or discard evidence-checked vocabulary, contextual corrections and abstract style suggestions. Learned rules remain separate from your manual dictionary; revise, disable, delete or undo. No background history uploads. Local hit and retained-record edit counts are not accuracy scores.

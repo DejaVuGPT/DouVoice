@@ -12,6 +12,12 @@
 5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
 6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
 
+## [0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.68)
+
+Học AI tăng dần: chọn hoặc bỏ chọn toàn bộ lô hiện tại (tối đa 20 đoạn), xem số lượng và xác nhận trước khi gửi. Bỏ qua bản ghi đã phân tích không đổi, chỉ học bản mới hoặc đã sửa. Lỗi hoặc hủy vẫn chờ xử lý. Giữ nguyên lịch sử và từ điển thủ công.
+
+[0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68.apk) · [0.1.68 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68-Plus.apk)
+
 ## [0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.67)
 
 Học AI có kiểm duyệt: so sánh chỉnh sửa thật, chọn tối đa 20 đoạn đã lọc cục bộ, xác nhận gửi đến mô hình cấu hình; duyệt từ vựng, sửa theo ngữ cảnh và phong cách. Có thể sửa, tắt, xóa hoặc hoàn tác quy tắc, không ảnh hưởng từ điển thủ công. Không tự tải lịch sử lên, số liệu cục bộ không phải độ chính xác.

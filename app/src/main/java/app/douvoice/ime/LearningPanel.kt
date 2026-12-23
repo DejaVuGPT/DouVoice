@@ -12,6 +12,7 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
     private var live=true
     private var call:PolishCall?=null
     private var progress:AlertDialog?=null
+    private var saving=false
     private lateinit var summary:TextView
     private lateinit var effect:TextView
     private fun dp(v:Int)=kotlin.math.round(v*c.resources.displayMetrics.density).toInt()
@@ -25,7 +26,7 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
     }
     private fun alive()=live && !c.isFinishing && !c.isDestroyed
     fun mount(){
-        root.addView(caption("学习依据是你的人工纠错。未编辑历史只可推荐术语。默认在本机保存，不自动上传历史或监控其他应用。"))
+        root.addView(caption("学习依据是你的人工纠错。未编辑历史只可推荐术语。已成功分析的记录不重复发送，新增或再修改的记录才进入待学习。本机保存，不自动上传历史。"))
         summary=caption("");root.addView(summary)
         effect=caption("");root.addView(effect)
         item("分析近期记录"){select()}
@@ -33,7 +34,7 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
         item("管理学习成果"){manage()}
         item("撤销上次学习规则更改"){if(LearningStore.undo(c)){refresh();toast("已恢复上次规则")}else toast("没有可撤销的规则")}
         item("清空 AI 学习"){
-            AlertDialog.Builder(c).setTitle("清空学习").setMessage("删除学习规则、回退版本、本地纠错样本和本地命中次数；保留原始语音历史及手动词库。")
+            AlertDialog.Builder(c).setTitle("清空学习").setMessage("删除学习规则、回退版本、本地纠错样本、分析状态和本地命中次数；保留原始语音历史及手动词库。")
                 .setNegativeButton("取消",null).setPositiveButton("清空"){_,_->if(LearningStore.clear(c))VoiceBook.clearLearning(c){refresh()}else toast("保存失败")}.show()
         }
         refresh()
@@ -50,37 +51,62 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
         }
         VoiceBook.learning(c){samples->
             if(!alive())return@learning
-            val usable=samples.mapNotNull(LearningRules::input)
+            val usable=samples.inputs
             val corrected=usable.count{it.edited}
-            summary.text="本机可学习样本 ${usable.size} 条（人工纠错 ${corrected} 条）\n已启用规则 ${rules.count{it.enabled}} 条 · 已停用 ${rules.count{!it.enabled}} 条 · 待确认 ${LearningStore.pending(c).size} 条\n本地纠错命中 ${rules.sumOf{LearningStore.hits(c,it.key)}} 次（非准确率）"
+            summary.text="待学习 ${samples.pending} 条 · 已分析 ${samples.analyzed} 条\n本批 ${usable.size} 条（人工纠错 ${corrected} 条）\n已启用规则 ${rules.count{it.enabled}} 条 · 已停用 ${rules.count{!it.enabled}} 条 · 待确认 ${LearningStore.pending(c).size} 条\n本地纠错命中 ${rules.sumOf{LearningStore.hits(c,it.key)}} 次（非准确率）"
         }
     }
     private fun select(){
-        if(call!=null)return
+        if(call!=null || saving)return
         val config=SessionConfig(Setup.prefs(c).all)
         VoiceBook.learning(c){samples->
             if(!alive())return@learning
-            val inputs=samples.mapNotNull(LearningRules::input).take(LearningRules.SAMPLE_LIMIT)
-            if(inputs.isEmpty()){toast("暂无可分析记录；可在语音记录中编辑纠错");return@learning}
+            val inputs=samples.inputs
+            if(inputs.isEmpty()){toast("没有新的待学习片段；新增语音或人工纠错后再学习");return@learning}
             val labels=inputs.map{i->
                 if(i.edited)"人工修改（"+(if(i.known)"已知来源" else "旧记录")+")\n"+i.before+" → "+i.after
                 else "旧记录／仅术语候选\n"+i.after
             }.toTypedArray()
             val chosen=BooleanArray(inputs.size){inputs[it].edited && inputs[it].known}
-            AlertDialog.Builder(c).setTitle("选择学习片段")
-                .setMultiChoiceItems(labels,chosen){_,idx,checked->chosen[idx]=checked}
-                .setNegativeButton("取消",null).setPositiveButton("确认所选"){_,_->
-                    val selected=inputs.filterIndexed{idx,_->chosen[idx]}
-                    if(selected.isEmpty()){toast("请选择至少一个片段");return@setPositiveButton}
-                    // The next explicit tap authorizes only these exact bounded snippets.
-                    AlertDialog.Builder(c).setTitle("发送所选学习片段？")
-                        .setMessage("将你选中的 ${selected.size} 条片段发往当前 AI 润色服务分析，服务商可能计费。不会发送其它历史或原始录音。明显敏感的片段已在本机排除。")
-                        .setNegativeButton("取消",null).setPositiveButton("开始分析"){_,_->analyze(config,selected)}.show()
-                }.show()
+            val box=LinearLayout(c).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(4),dp(16),dp(4))}
+            val bar=LinearLayout(c).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
+            val count=caption("")
+            val toggle=Button(c).apply{isAllCaps=false;textSize=14f}
+            bar.addView(count,LinearLayout.LayoutParams(0,-2,1f))
+            bar.addView(toggle,LinearLayout.LayoutParams(-2,-2))
+            box.addView(bar)
+            val list=ListView(c).apply{
+                choiceMode=ListView.CHOICE_MODE_MULTIPLE
+                adapter=ArrayAdapter(c,android.R.layout.simple_list_item_multiple_choice,labels)
+            }
+            box.addView(list,LinearLayout.LayoutParams(-1,dp(320)))
+            fun sync(){
+                count.text="已选 "+chosen.count{it}+"/"+chosen.size+" · 待学习 "+samples.pending
+                toggle.text=if(chosen.all{it})"取消全选" else "全选"
+            }
+            for(i in chosen.indices)list.setItemChecked(i,chosen[i])
+            list.setOnItemClickListener{_,_,idx,_->chosen[idx]=list.isItemChecked(idx);sync()}
+            toggle.setOnClickListener{
+                val all=!chosen.all{it}
+                for(i in chosen.indices){chosen[i]=all;list.setItemChecked(i,all)}
+                sync()
+            }
+            sync()
+            val dialog=AlertDialog.Builder(c).setTitle("选择学习片段").setView(box)
+                .setNegativeButton("取消",null).setPositiveButton("确认所选",null).create()
+            dialog.show()
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
+                val selected=inputs.filterIndexed{idx,_->chosen[idx]}
+                if(selected.isEmpty()){toast("请选择至少一个片段");return@setOnClickListener}
+                dialog.dismiss()
+                AlertDialog.Builder(c).setTitle("发送所选学习片段？")
+                    .setMessage("将你选中的 ${selected.size} 条片段发往当前 AI 润色服务分析，服务商可能计费。不会发送其它历史或原始录音。明显敏感的片段已在本机排除。")
+                    .setNegativeButton("取消",null).setPositiveButton("开始分析"){_,_->analyze(config,selected)}.show()
+            }
         }
     }
     private fun analyze(config:SessionConfig,inputs:List<LearningInput>){
-        if(call!=null || !alive())return
+        if(call!=null || saving || !alive())return
         if(!config.enabled || !config.configured){toast("请先开启并配置 AI 润色服务；未发送任何片段");return}
         val active=PolishCall()
         call=active
@@ -95,7 +121,14 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
                 result.fold({rules->
                     val known=LearningStore.rules(c).map{it.key}.toSet()
                     val new=pendingMerge(LearningStore.pending(c),rules.filter{it.key !in known})
-                    if(LearningStore.savePending(c,new)){refresh();review(new)}else toast("候选保存失败，原词库不变")
+                    if(LearningStore.savePending(c,new)){
+                        // Mark only after a valid response and durable candidate save. No new rules is also a completed analysis.
+                        saving=true
+                        VoiceBook.markAnalyzed(c,inputs,{saving=false;toast("学习状态保存失败，可重试")}){
+                            saving=false
+                            if(alive()){refresh();review(new)}
+                        }
+                    }else toast("候选保存失败，原词库不变")
                 },{toast("学习未完成，原词库不变，可重试")})
             }
         },"manual-learning").start()

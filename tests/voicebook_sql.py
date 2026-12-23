@@ -101,7 +101,7 @@ print('PASS migration v1 -> v2, idempotent pin, permanent history marker, 10 inc
 
 # 0.1.67 migration and independent learning corpus: the previous fields and records survive.
 db=sqlite3.connect(':memory:')
-db.execute(sql['CREATE'].replace(",sourceKind INTEGER NOT NULL DEFAULT 0,modelBody TEXT NOT NULL DEFAULT ''",""))
+db.execute(sql['CREATE'].replace(",sourceKind INTEGER NOT NULL DEFAULT 0,modelBody TEXT NOT NULL DEFAULT '',learningVersion INTEGER NOT NULL DEFAULT 1,analyzedVersion INTEGER NOT NULL DEFAULT 0",""))
 db.execute(sql['INSERT'],(1,'旧版结果','旧版原稿',1))
 db.execute("ALTER TABLE notes ADD COLUMN sourceKind INTEGER NOT NULL DEFAULT 0")
 db.execute("ALTER TABLE notes ADD COLUMN modelBody TEXT NOT NULL DEFAULT ''")
@@ -122,3 +122,30 @@ db.execute('delete from learn_edits')
 assert db.execute('select count(*) from notes').fetchone()[0]==150
 print('PASS v2->v3 non-destructive migration, separate bounded correction corpus, delete/clear without loss of notes')
 db.close()
+
+# 0.1.68: revision-based incremental learning; old data remains, a new edit is eligible again.
+db=sqlite3.connect(':memory:')
+db.execute(sql['CREATE'].replace(",learningVersion INTEGER NOT NULL DEFAULT 1,analyzedVersion INTEGER NOT NULL DEFAULT 0",""))
+db.execute(sql['CREATE_LEARNING'])
+for i in range(45):
+ db.execute(sql['INSERT'],(i,'示例短语'+str(i),'',0))
+db.execute("ALTER TABLE notes ADD COLUMN learningVersion INTEGER NOT NULL DEFAULT 1")
+db.execute("ALTER TABLE notes ADD COLUMN analyzedVersion INTEGER NOT NULL DEFAULT 0")
+assert len(db.execute(sql['PENDING_TERMS']).fetchall())==45
+for row in db.execute(sql['PENDING_TERMS']).fetchall()[:20]:
+ db.execute(sql['MARK_ANALYZED'],(row[3],row[0],row[3]))
+assert len(db.execute(sql['PENDING_TERMS']).fetchall())==25
+assert db.execute(sql['COUNT_ANALYZED']).fetchone()[0]==20
+row=db.execute("select id,learningVersion from notes where analyzedVersion>0 limit 1").fetchone()
+db.execute("UPDATE notes SET learningVersion=learningVersion+1,body='人工新修改' where id=?",(row[0],))
+db.execute(sql['MARK_ANALYZED'],(row[1],row[0],row[1]))
+assert db.execute('select analyzedVersion<learningVersion from notes where id=?',(row[0],)).fetchone()[0]==1
+assert len(db.execute(sql['PENDING_TERMS']).fetchall())==26
+db.execute('INSERT INTO learn_edits VALUES(?,?,?,?,?,?)',(row[0],1,'示例','人工新修改','',1))
+assert len(db.execute(sql['PENDING_EDITS']).fetchall())==1
+assert len(db.execute(sql['PENDING_TERMS']).fetchall())==25
+db.execute('delete from learn_edits')
+db.execute('update notes set analyzedVersion=0')
+assert len(db.execute(sql['PENDING_TERMS']).fetchall())==45
+assert db.execute('select count(*) from notes').fetchone()[0]==45
+print('PASS v3->v4 revision migration, incremental 20-item batches, new correction, stale response and clear preserve history')

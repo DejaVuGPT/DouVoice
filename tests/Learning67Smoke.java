@@ -52,6 +52,17 @@ public class Learning67Smoke {
     return raw;
   });
   check(learned.size()==1 && learned.get(0).getEvidence()==2);
+  check(LearningRules.validResponse("{\"rules\":[]}"));
+  check(!LearningRules.validResponse("timeout"));
+  check(!LearningRules.validResponse("{}"));
+  check(!LearningRules.validResponse("{\"rules\":[null]}"));
+  try {
+   online.analyzeLearning(sel,new PolishCall(null),(body,call)->"malformed");
+   throw new AssertionError("malformed response treated as success");
+  }catch(IllegalStateException expected){}
+  check(online.analyzeLearning(sel,new PolishCall(null),(body,call)->"{\"rules\":[]}").isEmpty());
+  check(LearningRules.input(new LearningSample(99,"A","B","",false,false,7)).getRevision()==7);
+  check(!LearningRules.payload(List.of(LearningRules.input(new LearningSample(99,"A","B","",false,false,7)))).contains("revision"));
   System.out.println("PASS mocked learning request, evidence IDs, context/replay/negative cases, privacy selection, style evidence, safe retrieval, manual priority and rollback representation");
  }
 }

@@ -12,6 +12,12 @@
 5. Planes y notas a partir de registros de voz
 6. Doble toque para captura y OCR local (Plus)
 
+## [0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.68)
+
+Aprendizaje incremental: seleccionar o deseleccionar el lote actual (hasta 20 fragmentos), ver el recuento y confirmar antes de enviar. Los registros analizados sin cambios se omiten; los nuevos o modificados vuelven a estar pendientes. Los fallos o cancelaciones no se marcan. Se conserva el historial y el diccionario manual.
+
+[0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68.apk) · [0.1.68 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68-Plus.apk)
+
 ## [0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.67)
 
 Aprendizaje de IA revisable: compara correcciones manuales, selecciona hasta 20 fragmentos filtrados localmente y autoriza el envío al modelo configurado. Revisa vocabulario, correcciones contextuales y estilo; modifica, desactiva, elimina o revierte reglas sin alterar tu diccionario manual. No se sube historial en segundo plano. Las estadísticas locales no son medidas de precisión.
