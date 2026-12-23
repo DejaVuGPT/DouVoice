@@ -12,6 +12,12 @@
 5. Planes y notas a partir de registros de voz
 6. Doble toque para captura y OCR local (Plus)
 
+## [0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.66)
+
+Copiar está en el menú de opciones o al mantener pulsado el texto. Ajustes está arriba a la derecha y la navegación inferior solo muestra Inicio y Registros. Los dictados recientes se paginan de diez en diez y conservan el estado.
+
+[0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66.apk) · [0.1.66 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66-Plus.apk)
+
 ## [0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.65)
 
 La pulsación larga se reduce de 3 a 2 segundos, con indicador y respuesta háptica del sistema. Los demás gestos, interruptores, ajustes e historial no cambian.

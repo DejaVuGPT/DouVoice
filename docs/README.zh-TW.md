@@ -13,6 +13,12 @@
 5. 由語音記錄生成工作計畫和備忘錄
 6. 雙擊截圖與離線 OCR 取字（Plus 版）
 
+## [0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.66)
+
+複製收進更多選單，長按文字即可複製。設定移至右上角，底部只保留首頁與記錄；最近語音每頁10條，記憶頁碼與收合狀態。
+
+[0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66.apk) · [0.1.66 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66-Plus.apk)
+
 ## [0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.65)
 
 長按門檻從 3 秒縮短至 2 秒，保留進度環及系統觸覺回饋；其餘手勢、獨立開關、API 與歷史記錄不變。

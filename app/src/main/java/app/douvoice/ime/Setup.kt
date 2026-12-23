@@ -423,7 +423,7 @@ class Setup : Activity() {
         },"记录" to {
             if(!intent.getBooleanExtra("fromRecords",false))startActivity(Intent(this,Setup::class.java).putExtra("panel","records"))
             finish()
-        },"设置" to {})){
+        })){
             nav.addView(TextView(this).apply {
                 text=name;gravity=Gravity.CENTER;minHeight=dp(48);textSize=14f
                 setTextColor(if(name=="设置")Palette.PRIMARY else Palette.SECONDARY)

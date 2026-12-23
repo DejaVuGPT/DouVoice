@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.66)
+
+Copy is in the overflow menu or by long-pressing the text. Settings moved to the top right; bottom navigation is Home and Records. Recent dictations have ten items per page and remember the page and collapsed state.
+
+[0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66.apk) · [0.1.66 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66-Plus.apk)
+
 ## [0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.65)
 
 The hold threshold is now 2 seconds instead of 3, with progress ring and system haptic feedback. Other gestures, switches, API settings and history remain unchanged.

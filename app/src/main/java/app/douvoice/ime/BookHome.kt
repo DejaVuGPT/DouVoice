@@ -50,6 +50,14 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
     private var query=""
     private var limit=100
     private var recentExpanded=Setup.prefs(c).getBoolean("homeRecentExpanded",false)
+    private var recentPage=Setup.prefs(c).getInt("homeRecentPage",0)
+    private var jumpToRecent=false
+    private data class PageFooter(val page:Int,val total:Int)
+    private fun page(index:Int){
+        recentPage=index
+        Setup.prefs(c).edit().putInt("homeRecentPage",recentPage).apply()
+        jumpToRecent=true;refresh()
+    }
     @Volatile private var serial=0
     private var live=false
     private val reload:()->Unit={ refresh() }
@@ -142,7 +150,7 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
         }.start()
     }
     private fun menu(n:Note) {
-        val choices=linkedMapOf<String,()->Unit>()
+        val choices=linkedMapOf<String,()->Unit>("复制" to {copyVoice(c,n.body)})
         if(!n.kept) choices["长期保留"]={ VoiceBook.action(c,n.id,VoiceBook.Action.KEEP) }
         if(n.kept && !n.plan && !n.everPinned) choices["取消长期保留"]={
             AlertDialog.Builder(c).setMessage("取消后按原时间排序，超过最近 100 条的记录可能立即清除。").setPositiveButton("继续"){_,_->VoiceBook.action(c,n.id,VoiceBook.Action.UNKEEP)}.setNegativeButton("取消",null).show()
@@ -172,21 +180,19 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
         val stamp=label("",13,Palette.SECONDARY)
         val body=label("",16)
         val more=link("•••"){}.apply { contentDescription="更多记录操作" }
-        val copy=link("复制"){}
         val keptLabel=label("",13,0xFFC62828.toInt(),true)
         init {
-            orientation=VERTICAL; background=card();setPadding(dp(14),0,dp(8),0)
+            orientation=VERTICAL; background=card();setPadding(dp(14),0,dp(12),dp(10))
             addView(row().apply { flex(stamp);addView(keptLabel);addView(more) })
             body.maxLines=3;body.ellipsize=TextUtils.TruncateAt.END;body.setLineSpacing(dp(3).toFloat(),1f)
             addView(body,LayoutParams(-1,-2))
-            addView(row().apply {flex(View(c));addView(copy)})
         }
         fun bind(n:Note) {
             stamp.text=date.format(Date(n.time))+if(n.kept && !n.everPinned)"  ·  已保留" else ""
             keptLabel.text=if(n.everPinned)if(Bubble.instance?.isPinned(n.id)==true)"📌 置顶" else "📌 曾置顶" else "";keptLabel.visibility=if(n.everPinned)View.VISIBLE else View.GONE
             body.text=n.body
             body.setOnClickListener { full(n){ show(it) } }
-            copy.setOnClickListener { full(n){ copyVoice(c,it.body) } }
+            body.setOnLongClickListener { full(n){copyVoice(c,it.body)};true }
 
             more.setOnClickListener { full(n){ menu(it) } }
         }
@@ -215,6 +221,11 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
                     })
                     addView(link("•••"){full(n){menu(it)}}.apply { contentDescription="更多计划操作" })
                 }
+            }
+            if(item is PageFooter) return row().apply {
+                addView(link("‹ 上页"){page(item.page-1)}.apply{isEnabled=item.page>0;alpha=if(isEnabled)1f else .35f})
+                flex(label("${item.page+1} / ${item.total}",14,Palette.SECONDARY).apply{gravity=Gravity.CENTER})
+                addView(link("下页 ›"){page(item.page+1)}.apply{isEnabled=item.page+1<item.total;alpha=if(isEnabled)1f else .35f})
             }
             if(item=="更多") return link("加载更多"){limit+=100;refresh()}
             return row().apply {
@@ -251,7 +262,10 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
             flex(label(title,22,Palette.INK,true))
             addView(link("搜索"){ if(search.visibility==View.VISIBLE){search.setText("");search.visibility=View.GONE}
                 else {search.visibility=View.VISIBLE;search.requestFocus()} })
-            if(mode==0 || mode==3)addView(link("＋"){edit(null)}.apply{contentDescription="新建记录"})
+            if(mode==0 || mode==3){
+                addView(link("＋"){edit(null)}.apply{contentDescription="新建记录"})
+                addView(link("⚙"){open("settings")}.apply{textSize=22f;contentDescription="设置"})
+            }
         })
         root.addView(search,LinearLayout.LayoutParams(-1,-2).apply{setMargins(dp(16),0,dp(16),0)})
         if(mode==3) root.addView(row().apply{
@@ -268,7 +282,6 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
             background=card()
             flex(link("首页"){if(mode!=0)c.finish()}.apply{isSelected=mode==0;if(isSelected)background=card().apply{setColor(Palette.PRIMARY_TONAL)}})
             flex(link("记录"){if(mode==0)open("records")}.apply{isSelected=mode==3;if(isSelected)background=card().apply{setColor(Palette.PRIMARY_TONAL)}})
-            flex(link("设置"){open("settings")})
         },LinearLayout.LayoutParams(-1,-2))
     }
     fun resume(){live=true;VoiceBook.changed=reload;refresh()}
@@ -292,12 +305,20 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
             if(mode==0 && query.isEmpty())rows.add("最近语音  ·  "+notes.size)
             if(mode!=0 || query.isNotEmpty() || recentExpanded){
                 if(notes.isEmpty())rows.add(if(query.isNotEmpty())"未找到记录" else if(mode==0)"说完点 ✓，文字自动保存在这里" else "暂无记录")
-                val count=if(mode==0 && query.isEmpty())5 else limit
-                notes.take(count).forEach { rows.add(if(mode==1) it to true else it) }
+                if(mode==0 && query.isEmpty()){
+                    val pageCount=HomePages.count(notes.size)
+                    recentPage=HomePages.clamp(recentPage,notes.size)
+                    notes.drop(recentPage*HomePages.SIZE).take(HomePages.SIZE).forEach{rows.add(it)}
+                    if(pageCount>1)rows.add(PageFooter(recentPage,pageCount))
+                }else notes.take(limit).forEach { rows.add(if(mode==1) it to true else it) }
                 if(mode!=0 && notes.size>limit || mode==0 && query.isNotEmpty() && notes.size>limit)rows.add("更多")
             }
             adapter.notifyDataSetChanged()
-            if(top) list.setSelection(0)
+            if(jumpToRecent && mode==0 && query.isEmpty()){
+                jumpToRecent=false
+                val header=rows.indexOfFirst{it is String && it.startsWith("最近语音")}
+                if(header>=0)list.setSelection(header)
+            }else if(top) list.setSelection(0)
         }
     }
 }

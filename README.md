@@ -13,16 +13,24 @@
 5. 语音记录生成工作计划和备忘录
 6. 双击截屏与离线 OCR 取字（Plus 版）
 
-## 最新版 0.1.65
+## 最新版 0.1.66
 
 | 安装包 | 适用场景 |
 |---|---|
-| [豆豆语音 0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.65/DouVoice-0.1.65.apk) · 约 0.90 MiB | 标准版 |
-| [豆豆语音 0.1.65 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.65/DouVoice-0.1.65-Plus.apk) · 约 15.70 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
+| [豆豆语音 0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66.apk) · 约 0.90 MiB | 标准版 |
+| [豆豆语音 0.1.66 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66-Plus.apk) · 约 15.70 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
 
-原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 70。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
+原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 71。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
 
-## 0.1.65 更新内容
+## 0.1.66 更新内容
+
+- 复制收进记录的 ⋯ 菜单，长按正文直接复制；点击正文仍查看完整内容。
+- 设置移至首页和记录右上角，底部仅保留首页与记录两栏。
+- 首页最近语音展开后按每页10条分页，最多100条，记忆当前页与折叠状态；保留10条未完成计划。
+
+[完整更新说明](docs/RELEASE-0.1.66.md) · [历史更新日志](CHANGELOG.md) · [接口配置](docs/API-SETUP.md)
+
+## 0.1.65 更新内容（历史）
 
 - 长按悬浮球从 3 秒缩短到 2 秒，保留进度圆环，达到 2 秒时按系统触感设置给予一次反馈。
 - 两个长按开关独立：双开启左滑中译英、右滑本地录音；仅开一个松手直接进入；双关禁用。未满 2 秒拖动仍调整位置，单击输入、双击截屏取字不变。

@@ -12,6 +12,12 @@
 5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
 6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
 
+## [0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.66)
+
+Sao chép nằm trong menu hoặc nhấn giữ văn bản. Cài đặt chuyển lên góc trên bên phải; thanh dưới chỉ còn Trang chủ và Lịch sử. Giọng nói gần đây phân trang 10 mục, ghi nhớ trang và trạng thái thu gọn.
+
+[0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66.apk) · [0.1.66 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66-Plus.apk)
+
 ## [0.1.65](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.65)
 
 Thời gian nhấn giữ giảm từ 3 xuống 2 giây, có vòng tiến trình và phản hồi rung theo cài đặt hệ thống. Các thao tác, công tắc, API và lịch sử khác không thay đổi.
