@@ -901,7 +901,7 @@ class Setup : Activity() {
         val savedAsr = p.getString("asr", WH) ?: WH
         val savedKey = p.getString("ak", "") ?: ""
         card(); title("转写方式")
-        caption("云端转写会把音频和词表发送到所选服务；本机离线不上传。")
+        caption("云端转写发送音频；默认不发送热词，本机离线不上传。")
         val group = RadioGroup(this)
         box.addView(group)
         val OFFLINE = 201; val QWEN = 202; val AUDIO = 203
@@ -922,7 +922,9 @@ class Setup : Activity() {
         val urlBox = vertical(); box.addView(urlBox); box = urlBox
         val asr = field("转写 URL", savedAsr, false, false)
         box = advanced
-        val vocab = field("个人词表：每行一个术语，随转写或润色请求发送", p.getString("vocab", ""), false, true)
+        val vocab = field("个人词表：每行一个术语，仅按口述相关性用于润色", p.getString("vocab", ""), false, true)
+        val hotwords=toggle("转写热词（手动词表）",p.getBoolean("asrManualHotwords070",false))
+        caption("仅千问实时转写可用，默认关闭。开启后最多12个手动术语作为热词，不发送 AI 学习词库；热词过多可能导致误识别。")
         box = base
 
         val audio = HashMap<String, Array<String>>()
@@ -985,7 +987,7 @@ class Setup : Activity() {
                 }
                 p.edit().putBoolean("cloud", cloud).remove(Flow.PREF)
                     .putString("asr", value(asr)).putString("am", value(am)).putString("ak", value(ak))
-                    .putString("vocab", value(vocab)).apply()
+                    .putString("vocab", value(vocab)).putBoolean("asrManualHotwords070",hotwords.isChecked).apply()
                 finish()
             }
         }

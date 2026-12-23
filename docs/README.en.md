@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.70)
+
+Prevent unintended terminology insertions: learned words are no longer sent as global ASR hotwords. Optional manual Qwen hotwords are off by default. Glossary references are scoped to the current utterance; unrelated app names are excluded. Suspicious new name clusters trigger one reference-free retry, then preserve the source without insertion if still suspicious. No change to history, API credentials or existing dictionary.
+
+[0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70.apk) · [0.1.70 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70-Plus.apk)
+
 ## [0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.69)
 
 Focused terminology learning: skip common everyday replies locally, learn proper names and professional terms, and use nearby semantic context for model-assisted correction rather than blind replacement. Settings includes a learned glossary switch; review and enable terms with select all/deselect all. Existing history, manual dictionary and incremental learning remain intact.

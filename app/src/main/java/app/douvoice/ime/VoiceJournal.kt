@@ -16,7 +16,7 @@ object VoiceJournal {
         OVERLAY_CARD, VISIBLE_CARD, CARD_NOT_OPEN, MIC_PERMISSION, MIC_FAILED, CAPTURE_LOST, TOO_SHORT, NO_OFFLINE_SERVICE, ASR_SETTINGS,
         ASR_OFFLINE_ERROR, ASR_FAILED, EMPTY_TRANSCRIPT, TIMEOUT, NETWORK, RECONNECTING, RETRY_EXPIRED,
         ASR_CONNECT_TIMEOUT, ASR_SEND_STALLED, ASR_READY_TIMEOUT, ASR_FINISH_ACK_TIMEOUT, ASR_UNEXPECTED_FINISH, CHUNK_COUNT, REASONING_DEFAULT, REASONING_NONE, REASONING_LOW, REASONING_MEDIUM, REASONING_HIGH, REASONING_MAX, REASONING_XHIGH, REASONING_ENABLED, COMPLETED, POLISH_APPLIED, RETRY_ASR, RETRY_POLISH, POLISH_OFF, SHORT_REPLY, POLISH_SETTINGS,
-        POLISH_UNCHANGED, POLISH_UNCHANGED_ROUGH, EMPTY_RESPONSE, AUTH, NOT_FOUND, LIMIT, HTTP, RESPONSE, GUARDED_NUMBER,
+        POLISH_UNCHANGED, POLISH_UNCHANGED_ROUGH, EMPTY_RESPONSE, AUTH, NOT_FOUND, LIMIT, HTTP, RESPONSE, GUARDED_NUMBER, UNUTTERED_TERMS,
         CANCELLED, INTERRUPTED, TARGET_CHANGED, TARGET_UNAVAILABLE, INPUT_REJECTED, WINDOW_PENDING,
         WRITE_REQUESTED, WRITE_CONFIRMED, WRITE_EMPTY, POLISH_INCOMPLETE, STORAGE_FAILURE, VOICE_UNAVAILABLE, SPEECH_FAILURE
     }
@@ -36,6 +36,7 @@ object VoiceJournal {
         }
         is Net.IncompletePolish -> Reason.POLISH_INCOMPLETE
         is Net.ResponseTooLarge -> Reason.RESPONSE
+        is EchoPolishError.UnutteredTerms -> Reason.UNUTTERED_TERMS
         is EchoPolishError -> Reason.RESPONSE
         is Echo.UnexpectedFinish -> Reason.ASR_UNEXPECTED_FINISH
         is Echo.AsrStalled -> when(e.phase){
@@ -105,7 +106,7 @@ object VoiceJournal {
                 "POLISH_OFF", "SHORT_REPLY", "POLISH_SETTINGS" -> skipped++
                 "CANCELLED", "INTERRUPTED", "TARGET_CHANGED" -> interrupted++
                 "TIMEOUT", "NETWORK", "RESPONSE", "AUTH", "NOT_FOUND", "LIMIT", "HTTP",
-                "EMPTY_RESPONSE", "GUARDED_NUMBER", "POLISH_INCOMPLETE", "POLISH_UNCHANGED_ROUGH" -> fallback++
+                "EMPTY_RESPONSE", "GUARDED_NUMBER", "UNUTTERED_TERMS", "POLISH_INCOMPLETE", "POLISH_UNCHANGED_ROUGH" -> fallback++
             }
         }
         val attempted = applied + unchanged + fallback
@@ -188,7 +189,7 @@ object VoiceJournal {
             Reason.POLISH_SETTINGS -> "未填入 · AI 配置不完整"
             Reason.POLISH_UNCHANGED -> "AI 检查无须修改"
             Reason.TIMEOUT, Reason.EMPTY_RESPONSE, Reason.AUTH, Reason.NOT_FOUND, Reason.LIMIT, Reason.HTTP,
-            Reason.NETWORK, Reason.RESPONSE, Reason.GUARDED_NUMBER, Reason.POLISH_INCOMPLETE -> "AI 异常 · ${label(reason)}"
+            Reason.NETWORK, Reason.RESPONSE, Reason.GUARDED_NUMBER, Reason.UNUTTERED_TERMS, Reason.POLISH_INCOMPLETE -> "AI 异常 · ${label(reason)}"
             else -> label(reason)
         }
     }
@@ -215,6 +216,7 @@ object VoiceJournal {
         Reason.EMPTY_RESPONSE -> "接口返回空白"; Reason.AUTH -> "接口鉴权失败"; Reason.LIMIT -> "接口限流或额度不足"
         Reason.NOT_FOUND -> "接口地址或模型不存在"; Reason.HTTP -> "接口请求失败"; Reason.RESPONSE -> "接口处理出错"
         Reason.POLISH_INCOMPLETE -> "润色返回不完整，保留完整转写"; Reason.GUARDED_NUMBER -> "数字或否定词校验未通过"
+        Reason.UNUTTERED_TERMS -> "疑似新增未口述术语，未填字"
         Reason.CANCELLED -> "手动取消"; Reason.INTERRUPTED -> "流程中止，未填入"
         Reason.WINDOW_PENDING -> "原窗口尚未恢复"; Reason.WRITE_CONFIRMED -> "已确认填入"
         Reason.WRITE_REQUESTED -> "已请求填字，未核实"; Reason.WRITE_EMPTY -> "请求后输入框仍为空"

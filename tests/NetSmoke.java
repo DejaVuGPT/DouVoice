@@ -52,7 +52,7 @@ public final class NetSmoke {
   check(body.getJSONObject("thinking").getString("type").equals("enabled")&&body.getString("reasoning_effort").equals("max"));
   check(body.getJSONArray("messages").getJSONObject(1).getString("content").contains("<transcript>\n"+raw+"\n</transcript>"));
   check(body.getBoolean("stream")&&!body.has("temperature"));
-  check(body.getJSONArray("messages").getJSONObject(0).getString("content").endsWith("个人词表与术语参考：\n常用专词与正确拼写：Codex"));
+  check(!body.getJSONArray("messages").getJSONObject(0).getString("content").contains("Codex"));
   check(!Net.CLIENT.followRedirects());
   check(polish("https://opencode.ai/inference/go/openai/v1/chat/completions","demo","sample-model",raw,"").equals("先别发，试一试。"));
   check(last.header("x-opencode-session").startsWith("ses_"));

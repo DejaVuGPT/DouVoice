@@ -21,6 +21,7 @@ import org.json.JSONObject
 
 /** Echo `PolishError` cases that DouVoice's existing HTTP errors do not already cover. */
 open class EchoPolishError(message: String) : IOException(message) {
+    class UnutteredTerms : EchoPolishError("检测到疑似新增未口述术语，已保留原始转写，未填字")
     class ContextLeak : EchoPolishError("检测到疑似上下文重复，已丢弃模型输出")
     class EmptyResponse : EchoPolishError("LLM 接口未返回有效文本")
     class ServiceError : EchoPolishError("模型服务返回错误，请检查配置或稍后再试")

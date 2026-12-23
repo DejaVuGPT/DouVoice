@@ -77,7 +77,7 @@ public final class EchoPolishSmoke {
   AtomicInteger calls=new AtomicInteger();
   EchoPolisher.Result r=EchoPolisher.polish("今天再看看文档",  "微信",ctx,st,new PolishCall(null),(b,c)->{
    int n=calls.getAndIncrement();
-   if(n==0){check(user(b).contains("<recent_history>")&&user(b).contains("微信"),"first has history");return "<transcript>"+ctx+"，今天再看看文档。</transcript>";}
+   if(n==0){check(user(b).contains("<recent_history>")&&!user(b).contains("当前输入场景"),"first has history, not app name");return "<transcript>"+ctx+"，今天再看看文档。</transcript>";}
    check(!user(b).contains("recent_history")&&!user(b).contains("微信"),"retry strips context");return " 今天再看看文档。 ";
   });
   check(r.text.equals("今天再看看文档。")&&calls.get()==2&&!r.skipped,"leak retry");

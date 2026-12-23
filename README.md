@@ -13,16 +13,25 @@
 5. 语音记录生成工作计划和备忘录
 6. 双击截屏与离线 OCR 取字（Plus 版）
 
-## 最新版 0.1.69
+## 最新版 0.1.70
 
 | 安装包 | 适用场景 |
 |---|---|
-| [豆豆语音 0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69.apk) · 约 0.97 MiB | 标准版 |
-| [豆豆语音 0.1.69 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69-Plus.apk) · 约 15.76 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
+| [豆豆语音 0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70.apk) · 约 0.97 MiB | 标准版 |
+| [豆豆语音 0.1.70 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70-Plus.apk) · 约 15.84 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
 
-原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 74。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
+原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 75。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
 
-## 0.1.69 更新内容
+## 0.1.70 更新内容
+
+- 用户实测发现识别原稿中出现未口述的术语串：全局热词存在干扰转写的风险。默认关闭云端转写热词，AI 学习词库不再作为整批 ASR 热词注入；仍供识别后的语境纠错使用。高级设置可选仅千问实时使用最多12个手动词表术语，默认关闭。
+- 中文润色及中译英按每段当前原文筛选词库：只有实际出现的术语或对应误听词和语境才进入模型参考；不发送无关词库或前台应用名。保留原有显式语境与专业术语校正。
+- 对新增的可疑参考名词组合和异常名词枚举执行保守校验；发现后只重试一次，移除词库、风格与其他上下文。若仍不符合，保留原始转写、不填字，故障记录区分疑似未口述术语。不会机械删除用户确实念出的列表。
+- 保留 API、原有历史、学习与手动词库、录音权限及覆盖升级路径。实际音频模型准确率仍需真机复测；本次模型回归使用合成测试与模拟响应。
+
+[完整更新说明](docs/RELEASE-0.1.70.md) · [历史更新日志](CHANGELOG.md) · [接口配置](docs/API-SETUP.md)
+
+## 0.1.69 更新内容（历史）
 
 - AI 学习聚焦专有名词、行业术语、专业缩写及规范拼写。常见日常口语、感叹词、纯句末标点修改本机跳过；模型不再生成新的泛化风格规则。既有获确认规则保留，人工审核仍是必要环节。
 - 针对口音及同音误识别，学习证据核对同一口述中邻近语境；AI 润色获得相关误听词、正确词、适用语境，按语义判断而非强制替换。局部纠错不跨空段，不修改数字或否定；短语不走 AI 时仅用明确且不冲突的同句纠错。

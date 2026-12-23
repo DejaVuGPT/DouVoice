@@ -18,10 +18,15 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
     }}
     fun audio(cacheDir: java.io.File): AudioSession {
         val endpoint = getString("asr", Setup.WH)
-        val hotwords=learned.filter{it.enabled && it.kind=="word" && LearningRules.usableTerm(it)}.sortedByDescending{it.evidence}.take(12).map{it.right}
-        val words = if (endpoint == Echo.URL) (vocab.terms+hotwords).distinct().joinToString("\n") else ""
+        val words = asrHotwords(endpoint)
         return AudioSession(endpoint,getString("ak",""),getString("am","whisper-1"),words,null,null,cacheDir)
     }
+
+    /** ASR cannot know the spoken context before decoding. Never feed all learned words as a global corpus. */
+    @JvmOverloads fun asrHotwords(endpoint:String=getString("asr",Setup.WH)):String =
+        if(endpoint==Echo.URL && getBoolean("asrManualHotwords070",false))
+            vocab.terms.filter{LearningRules.safeText(it) && it.length<=40 && !LearningRules.everyday(it)}.distinct().take(12).joinToString("\n")
+        else ""
 
     fun needsModel(text:String, translate:Boolean=english) = enabled && configured &&
         (translate || Graphemes.count(text.trim(),EchoPolisher.MIN_CHARS_TO_POLISH) >= EchoPolisher.MIN_CHARS_TO_POLISH)
@@ -61,8 +66,9 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
             translate -> PolishReasoning.savedTranslate(getString(PolishReasoning.TRANSLATE_PREF,"{}"),url,model)
             else -> PolishReasoning.saved(getString(PolishReasoning.PREF,"{}"),url,model)
         }
-        val relevant=LearningRules.relevant(learned,text)
-        val adapted=Vocab((vocab.terms+relevant.filter{it.kind=="word"}.map{it.right}).distinct(),vocab.mappings,relevant.filter{it.kind=="correction"})
+        // Keep the candidate inventory local; Vocab.scoped sends only source-anchored terms per chunk.
+        val approved=learned.filter{it.enabled && LearningRules.usableTerm(it)}
+        val adapted=Vocab((vocab.terms+approved.filter{it.kind=="word"}.map{it.right}).distinct(),vocab.mappings,approved.filter{it.kind=="correction"})
         val settings = EchoPolisher.Settings(model,if(enabled && configured) adapted else Vocab(),url,effort,
             if(translate) OutputMode.TRANSLATE_TO_ENGLISH else OutputMode.POLISH,
             if(translate)"" else LearningRules.stylePrompt(learned))
@@ -73,6 +79,6 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
 
     private companion object {
         val KEYS=setOf("asr","ak","am","cloud","clean","url","key","model","vocab",TermCorrections.PREF,
-            PolishReasoning.PREF,PolishReasoning.TRANSLATE_PREF,Translate.PREF,Translate.READ,LearningStore.PREF,LearningStore.ENABLED)
+            PolishReasoning.PREF,PolishReasoning.TRANSLATE_PREF,Translate.PREF,Translate.READ,LearningStore.PREF,LearningStore.ENABLED,"asrManualHotwords070")
     }
 }

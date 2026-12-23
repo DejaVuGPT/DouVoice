@@ -12,6 +12,12 @@
 5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
 6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
 
+## [0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.70)
+
+Ngăn chèn thuật ngữ không được nói: không gửi từ đã học làm từ khóa ASR toàn cục. Từ khóa thủ công Qwen mặc định tắt. Từ điển chỉ dùng thuật ngữ liên quan đến bản ghi hiện tại; nếu có danh sách tên đáng ngờ, thử lại một lần không kèm tham chiếu, nếu vẫn lỗi thì giữ nguyên bản gốc và không chèn.
+
+[0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70.apk) · [0.1.70 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70-Plus.apk)
+
 ## [0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.69)
 
 Học thuật ngữ chuyên ngành: bỏ qua câu nói thông thường, học tên riêng và thuật ngữ, dùng ngữ cảnh gần để sửa theo nghĩa thay vì thay thế máy móc. Có công tắc dùng từ điển đã học và chọn/bỏ chọn tất cả khi duyệt hoặc bật thuật ngữ. Giữ nguyên lịch sử và từ điển thủ công.

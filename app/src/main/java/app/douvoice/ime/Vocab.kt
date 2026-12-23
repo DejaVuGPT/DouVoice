@@ -35,7 +35,9 @@ class Vocab @JvmOverloads constructor(val terms: List<String> = emptyList(), val
 
     fun scoped(text:String,preceding:String?):Vocab {
         val combined=(preceding.orEmpty().takeLast(96)+" "+text).trim()
-        return Vocab(terms,mappings,LearningRules.relevant(contextual,combined).filter{r->TermCorrections.mention(r.wrong).matcher(text).find()})
+        val selectedMappings=mappings.filter{(wrong,right)->ReferenceGuard.anchored(text,wrong)||ReferenceGuard.anchored(text,right)}.take(8)
+        val selectedTerms=terms.filter{ReferenceGuard.anchored(text,it)}.take(12)
+        return Vocab(selectedTerms,selectedMappings,LearningRules.relevant(contextual,combined).filter{r->ReferenceGuard.anchored(text,r.wrong)})
     }
     /** Localize only the labels; both modes use the same ordered glossary data. */
     fun llmPromptSection(mode: OutputMode = OutputMode.POLISH): String {

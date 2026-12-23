@@ -122,14 +122,19 @@ object EchoPolisher {
                                   settings: Settings, call: PolishCall, transport: Transport): String {
         call.checkOpen()
         val detector = ContextLeakDetector(chunk, recentHistory)
+        val refs=ReferenceGuard(chunk.text,settings.vocab,chunk.precedingContext,recentHistory,activeApp)
         var retry = false
         while (true) {
             call.checkOpen()
             val cleaned = requestChunk(chunk, activeApp, recentHistory, settings, call, transport, retry)
             call.checkOpen()
             // Both attempts are checked against the same original references.
-            if (!detector.detectsLeak(cleaned)) return cleaned
-            if (retry) throw EchoPolishError.ContextLeak()
+            val added=refs.suspect(cleaned)
+            if (!detector.detectsLeak(cleaned) && !added) return cleaned
+            if (retry) {
+                if(added)throw EchoPolishError.UnutteredTerms()
+                throw EchoPolishError.ContextLeak()
+            }
             retry = true
         }
     }
@@ -137,8 +142,8 @@ object EchoPolisher {
     private fun requestChunk(chunk: TranscriptChunk, activeApp: String?, recentHistory: String?, settings: Settings,
                              call: PolishCall, transport: Transport, withoutContext: Boolean): String {
         val body = buildRequestBody(
-            settings, chunk.text,
-            if (withoutContext) null else activeApp,
+            if(withoutContext)Settings(settings.model,Vocab(),settings.endpoint,settings.effort,settings.mode,"")else settings, chunk.text,
+            null, // app names are not transcript content
             if (withoutContext) null else chunk.precedingContext,
             if (withoutContext) null else recentHistory,
             chunk.leadingSeam, chunk.trailingSeam,
@@ -185,6 +190,7 @@ internal object EchoPolish {
             val why = when (e) {
                 is Net.IncompletePolish -> VoiceJournal.Reason.POLISH_INCOMPLETE
                 is EchoPolishError.EmptyResponse -> VoiceJournal.Reason.EMPTY_RESPONSE
+                is EchoPolishError.UnutteredTerms -> VoiceJournal.Reason.UNUTTERED_TERMS
                 is EchoPolishError -> VoiceJournal.Reason.RESPONSE
                 else -> VoiceJournal.from(e)
             }
@@ -218,6 +224,7 @@ internal object EchoPolish {
             val why = when (e) {
                 is Net.IncompletePolish -> VoiceJournal.Reason.POLISH_INCOMPLETE
                 is EchoPolishError.EmptyResponse -> VoiceJournal.Reason.EMPTY_RESPONSE
+                is EchoPolishError.UnutteredTerms -> VoiceJournal.Reason.UNUTTERED_TERMS
                 is EchoPolishError -> VoiceJournal.Reason.RESPONSE
                 else -> VoiceJournal.from(e)
             }

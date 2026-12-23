@@ -10,7 +10,7 @@ public final class TranslateSmoke {
   Vocab vocab=Vocab.parse("Codex\n锻炼 -> 断链\n");
   EchoPolisher.Settings en=new EchoPolisher.Settings("m",vocab,null,"default",OutputMode.TRANSLATE_TO_ENGLISH);
 
-  // Echo's English system prompt and glossary heading; no recent_history; app name kept.
+  // Echo's English system prompt and glossary heading; no recent_history or app name; scope glossary per transcript.
   String sys=PromptBuilder.systemPrompt(vocab,OutputMode.TRANSLATE_TO_ENGLISH);
   check(sys.startsWith("You are a native-English-speaking editor working with Chinese and mixed Chinese-English dictation.")
    &&sys.contains("8. Output only the final plain English text.")&&!sys.contains("你是一个克制"),"english rules");
@@ -18,8 +18,8 @@ public final class TranslateSmoke {
   AtomicInteger calls=new AtomicInteger();
   PolishResult ok=EchoPolish.translate("今天开会讨论一下发布计划",true,true,"微信",en,new PolishCall(null),(b,c)->{
    calls.incrementAndGet();
-   check(system(b).equals(sys),"system prompt is Echo English");
-   check(!user(b).contains("recent_history")&&!user(b).contains("同一窗口会话")&&user(b).contains("Active app context: 微信"),"no history, app sent");
+   check(system(b).equals(PromptBuilder.systemPrompt(new Vocab(),OutputMode.TRANSLATE_TO_ENGLISH)),"English prompt without unrelated glossary");
+   check(!user(b).contains("recent_history")&&!user(b).contains("同一窗口会话")&&!user(b).contains("Active app context:"),"no history, no app name");
    check(user(b).contains("Translate the spoken transcript inside <transcript>"),"english user prompt");
    check(b.getDouble("temperature")==0.1,"temperature without reasoning");
    return "Let's discuss the release plan in today's meeting.";
