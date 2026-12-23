@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.67)
+
+Reviewable AI learning: compare actual manual edits with dictation output, choose up to 20 locally screened snippets, explicitly approve sending them to the configured model, and approve or discard evidence-checked vocabulary, contextual corrections and abstract style suggestions. Learned rules remain separate from your manual dictionary; revise, disable, delete or undo. No background history uploads. Local hit and retained-record edit counts are not accuracy scores.
+
+[0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.67/DouVoice-0.1.67.apk) · [0.1.67 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.67/DouVoice-0.1.67-Plus.apk)
+
 ## [0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.66)
 
 Copy is in the overflow menu or by long-pressing the text. Settings moved to the top right; bottom navigation is Home and Records. Recent dictations have ten items per page and remember the page and collapsed state.

@@ -13,16 +13,26 @@
 5. 语音记录生成工作计划和备忘录
 6. 双击截屏与离线 OCR 取字（Plus 版）
 
-## 最新版 0.1.66
+## 最新版 0.1.67
 
 | 安装包 | 适用场景 |
 |---|---|
-| [豆豆语音 0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66.apk) · 约 0.90 MiB | 标准版 |
-| [豆豆语音 0.1.66 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.66/DouVoice-0.1.66-Plus.apk) · 约 15.70 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
+| [豆豆语音 0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.67/DouVoice-0.1.67.apk) · 约 0.95 MiB | 标准版 |
+| [豆豆语音 0.1.67 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.67/DouVoice-0.1.67-Plus.apk) · 约 15.75 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
 
-原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 71。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
+原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 72。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
 
-## 0.1.66 更新内容
+## 0.1.67 更新内容
+
+- 首页最近语音新增「AI 学习」；本机识别人工编辑，区分原始转写、输入法初稿与当前保存文字。旧记录及未编辑文本仅为术语候选，明确的人工编辑才可作为纠错证据。
+- 手动选择最多20条经过本机敏感预检的短片段，明确确认后使用当前 AI 润色接口分析。无后台上传、无跨应用编辑监控，不发音频或整份历史。
+- 生成结构化专名、带语境的纠错及有限的抽象风格候选；检查来源、重放正例/反例、数字与否定保护、冲突及隐私。多个证据优先，单条证据须明确确认。待确认项可稍后审核或丢弃。
+- 学习成果与原手动词库分开；支持审核、修订词条、启用停用、删除、一键清空及撤销最近更改。已确认专名有限量用于支持热词的转写，语境相关纠错在本机优先修正，润色仅携带相关词条与简短的风格规则；不发送历史原句作为长期提示。
+- 展示本地纠错命中数及近7天/前7天留存听写人工修订数；它们不是准确率或因果效果。保留既有 API、历史、图钉和长按手势。参考 [OpenWispr 个性化实现](https://github.com/RohitAg13/openWispr/blob/main/docs/personalization.md)、[Typeless 个性化](https://www.typeless.com/help/quickstart/personalization)、[Superwhisper 学习工作流](https://superwhisper.com/blog/cli-mcp)。
+
+[完整更新说明](docs/RELEASE-0.1.67.md) · [历史更新日志](CHANGELOG.md) · [接口配置](docs/API-SETUP.md)
+
+## 0.1.66 更新内容（历史）
 
 - 复制收进记录的 ⋯ 菜单，长按正文直接复制；点击正文仍查看完整内容。
 - 设置移至首页和记录右上角，底部仅保留首页与记录两栏。

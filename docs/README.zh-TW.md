@@ -13,6 +13,12 @@
 5. 由語音記錄生成工作計畫和備忘錄
 6. 雙擊截圖與離線 OCR 取字（Plus 版）
 
+## [0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.67)
+
+可審核的 AI 學習：比較人工修改與輸入法初稿，最多選取20段本機預檢的文字，明確確認後交給已設定模型。審核專名、語境糾錯及抽象風格，可修訂、停用、刪除或撤銷學習規則，不影響手動詞庫；不在背景上傳歷史。本機統計不代表準確率。
+
+[0.1.67](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.67/DouVoice-0.1.67.apk) · [0.1.67 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.67/DouVoice-0.1.67-Plus.apk)
+
 ## [0.1.66](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.66)
 
 複製收進更多選單，長按文字即可複製。設定移至右上角，底部只保留首頁與記錄；最近語音每頁10條，記憶頁碼與收合狀態。

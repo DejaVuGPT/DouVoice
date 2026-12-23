@@ -214,7 +214,7 @@ class VoiceIme : InputMethodService() {
             render("请打开设置，先允许麦克风")
             return
         }
-        config = SessionConfig(Setup.prefs(this).all)
+        config = SessionConfig(Setup.prefs(this).all,null){LearningStore.hit(this,it)}
         val p = config
         val cloud = p.getBoolean("cloud", false)
         val endpoint = p.getString("asr", Setup.WH).orEmpty()

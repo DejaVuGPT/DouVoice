@@ -93,6 +93,7 @@ class Setup : Activity() {
         else !micGranted()
 
     private var book:BookHome?=null
+    private var learningPanel:LearningPanel?=null
     private fun sync() {
         if(book!=null)return
         val p = prefs(this)
@@ -132,8 +133,8 @@ class Setup : Activity() {
         return "系统无障碍未开启"
     }
 
-    public override fun onResume() { super.onResume(); open = WeakReference(this); book?.resume(); sync() }
-    public override fun onPause() { book?.pause(); if (open.get() === this) open.clear(); super.onPause() }
+    public override fun onResume() { super.onResume(); open = WeakReference(this); book?.resume(); learningPanel?.resume(); sync() }
+    public override fun onPause() { book?.pause(); learningPanel?.pause(); if (open.get() === this) open.clear(); super.onPause() }
     override fun onRequestPermissionsResult(request: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(request, names, results); sync()
     }
@@ -350,6 +351,7 @@ class Setup : Activity() {
             return
         }
         when (panel) {
+            "learning" -> {window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);header("AI 学习");learningPanel=LearningPanel(this,base).also{it.mount()};return}
             "asr" -> {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 header("语音转写"); asrPanel(p); return

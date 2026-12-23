@@ -98,3 +98,27 @@ db.execute(sql['DELETE'],(old[0],))
 assert db.execute('select count(*) from notes where id=?',(old[0],)).fetchone()[0]==0
 db.close()
 print('PASS migration v1 -> v2, idempotent pin, permanent history marker, 10 incomplete plans, manual deletion')
+
+# 0.1.67 migration and independent learning corpus: the previous fields and records survive.
+db=sqlite3.connect(':memory:')
+db.execute(sql['CREATE'].replace(",sourceKind INTEGER NOT NULL DEFAULT 0,modelBody TEXT NOT NULL DEFAULT ''",""))
+db.execute(sql['INSERT'],(1,'旧版结果','旧版原稿',1))
+db.execute("ALTER TABLE notes ADD COLUMN sourceKind INTEGER NOT NULL DEFAULT 0")
+db.execute("ALTER TABLE notes ADD COLUMN modelBody TEXT NOT NULL DEFAULT ''")
+db.execute(sql['CREATE_LEARNING'])
+assert db.execute('select id,body,raw,kept,sourceKind,modelBody from notes').fetchone()==(1,'旧版结果','旧版原稿',1,0,'')
+db.execute("update notes set sourceKind=2,modelBody='已润色结果' where id=1")
+db.execute("insert into learn_edits values(1,2,'已润色结果','人工修改','旧版原稿',1)")
+assert db.execute('select count(*) from learn_edits').fetchone()[0]==1
+db.execute(sql['DELETE'],(1,))
+db.execute(sql['PRUNE_LEARNING'])
+assert db.execute('select count(*) from learn_edits').fetchone()[0]==0
+for i in range(150):
+ cur=db.execute(sql['INSERT'],(i,'测试','',1))
+ db.execute("insert into learn_edits values(?,?,?,?,?,?)",(cur.lastrowid,i,'误听','正确','',0))
+db.execute(sql['PRUNE_LEARNING'])
+assert db.execute('select count(*) from learn_edits').fetchone()[0]==120
+db.execute('delete from learn_edits')
+assert db.execute('select count(*) from notes').fetchone()[0]==150
+print('PASS v2->v3 non-destructive migration, separate bounded correction corpus, delete/clear without loss of notes')
+db.close()

@@ -38,6 +38,7 @@ object EchoPolisher {
         @JvmField val endpoint: String? = null,
         @JvmField val effort: String = PolishReasoning.DEFAULT,
         @JvmField val mode: OutputMode = OutputMode.POLISH,
+        @JvmField val style: String = "",
     )
 
     class Result(@JvmField val text: String, @JvmField val skipped: Boolean, @JvmField val chunkCount: Int)
@@ -52,7 +53,7 @@ object EchoPolisher {
         recentHistory: String? = null, leadingSeam: ChunkSeamKind? = null, trailingSeam: ChunkSeamKind? = null,
     ): JSONObject {
         val messages = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", PromptBuilder.systemPrompt(settings.vocab, settings.mode)))
+            .put(JSONObject().put("role", "system").put("content", PromptBuilder.systemPrompt(settings.vocab, settings.mode, settings.style)))
             .put(JSONObject().put("role", "user").put("content", PromptBuilder.userPrompt(
                 rawTranscript, activeApp, precedingContext, recentHistory, leadingSeam, trailingSeam, settings.mode)))
         val body = JSONObject().put("model", settings.model).put("messages", messages).put("stream", true)

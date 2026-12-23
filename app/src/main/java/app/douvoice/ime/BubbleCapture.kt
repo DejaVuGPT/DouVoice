@@ -240,7 +240,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
                 }
             }
         }
-        prefs = SessionConfig(Setup.prefs(this).all, if(intent.hasExtra("forceEnglish")) intent.getBooleanExtra("forceEnglish",false) else null)
+        prefs = SessionConfig(Setup.prefs(this).all, if(intent.hasExtra("forceEnglish")) intent.getBooleanExtra("forceEnglish",false) else null){LearningStore.hit(this,it)}
         polishCall = PolishCall(timing)
     }
 

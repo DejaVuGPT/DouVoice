@@ -106,7 +106,7 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
                 b.isEnabled=on;field.isEnabled=on;d.getButton(-2).isEnabled=on;d.setCancelable(on)
             }
             enable(false)
-            VoiceBook.save(c,editId,text,{saving=false;if(alive())enable(true)}) { saved ->
+            VoiceBook.save(c,editId,text,{saving=false;if(alive())enable(true)}, if(n!=null && text!=initial)VoiceBook.EditLearning(n.body,initial) else null) { saved ->
                 saving=false
                 if(alive()){
                     if(saved)d.dismiss() else {
@@ -162,8 +162,10 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
         choices["翻译成英文"]={transform(n,true)}
         choices["英文朗读"]={EnglishSpeech.play(c,n.body)}
         if(n.plan) choices["移出计划，保留记录"]={ VoiceBook.action(c,n.id,VoiceBook.Action.REMOVE) }
-        if(n.raw.isNotBlank()) choices["查看原始文字"]={
-            AlertDialog.Builder(c).setTitle("原始文字").setMessage(n.raw).setPositiveButton("复制"){_,_->copyVoice(c,n.raw)}.setNegativeButton("关闭",null).show()
+        if(n.raw.isNotBlank() || n.modelBody.isNotBlank()) choices["查看原始文字"]={
+            val raw=n.raw.ifBlank{n.body}
+            val versions=if(n.modelBody.isNotBlank()) "原始转写\n"+raw+"\n\n输入法初稿\n"+n.modelBody+"\n\n当前保存文字\n"+n.body else raw
+            AlertDialog.Builder(c).setTitle("文字版本").setMessage(versions).setPositiveButton("复制原文"){_,_->copyVoice(c,raw)}.setNegativeButton("关闭",null).show()
         }
         choices["分享"]={ c.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,n.body),"分享文字")) }
         choices["删除"]={
@@ -232,6 +234,7 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
                 flex(label(item.toString(),16,Palette.INK,true))
                 if(item=="工作计划")addView(link("全部 ›"){open("plans")})
                 if(item.toString().startsWith("最近语音")){
+                    addView(link("AI 学习"){open("learning")})
                     addView(link(if(recentExpanded)"收起 ˄" else "展开 ˅"){
                         recentExpanded=!recentExpanded
                         Setup.prefs(c).edit().putBoolean("homeRecentExpanded",recentExpanded).apply()
