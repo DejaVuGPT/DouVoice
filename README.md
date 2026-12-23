@@ -13,16 +13,25 @@
 5. 语音记录生成工作计划和备忘录
 6. 双击截屏与离线 OCR 取字（Plus 版）
 
-## 最新版 0.1.68
+## 最新版 0.1.69
 
 | 安装包 | 适用场景 |
 |---|---|
-| [豆豆语音 0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68.apk) · 约 0.96 MiB | 标准版 |
-| [豆豆语音 0.1.68 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.68/DouVoice-0.1.68-Plus.apk) · 约 15.75 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
+| [豆豆语音 0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69.apk) · 约 0.97 MiB | 标准版 |
+| [豆豆语音 0.1.69 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69-Plus.apk) · 约 15.76 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
 
-原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 73。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
+原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 74。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
 
-## 0.1.68 更新内容
+## 0.1.69 更新内容
+
+- AI 学习聚焦专有名词、行业术语、专业缩写及规范拼写。常见日常口语、感叹词、纯句末标点修改本机跳过；模型不再生成新的泛化风格规则。既有获确认规则保留，人工审核仍是必要环节。
+- 针对口音及同音误识别，学习证据核对同一口述中邻近语境；AI 润色获得相关误听词、正确词、适用语境，按语义判断而非强制替换。局部纠错不跨空段，不修改数字或否定；短语不走 AI 时仅用明确且不冲突的同句纠错。
+- 设置增加「AI 术语学习」入口和「使用学习词库」总开关。待确认术语、管理学习词库支持全选／取消全选、已选数量、单项选择、简短术语及语境标签；保存所选或启用状态，保留人工修订、删除、撤销。
+- 延续增量学习：不重复处理已分析未改片段，不后台上传历史，保留原 API、录音输入和手动词库。
+
+[完整更新说明](docs/RELEASE-0.1.69.md) · [历史更新日志](CHANGELOG.md) · [接口配置](docs/API-SETUP.md)
+
+## 0.1.68 更新内容（历史）
 
 - 学习片段窗口新增全选／取消全选与已选数量，支持单独取消勾选。每批最多20条，优先人工纠错，保留发送前确认。
 - 已得到有效分析结果并成功保存候选的记录（包括没有新规则的结果）标为已分析；内容未变化时不重复进入待学习。失败、取消、无效响应不标记；人工再次修改或新增记录自动进入待学习。

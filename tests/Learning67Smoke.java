@@ -30,7 +30,7 @@ public class Learning67Smoke {
   var x=LearningRules.input(sample(7,"我觉得吧，先开会吧","先开会",true,true));
   var y=LearningRules.input(sample(8,"然后呢，先检查吧","先检查",true,true));
   var style=LearningRules.parse(candidate("style","","","","direct",7,8),List.of(x,y));
-  check(style.size()==1 && !LearningRules.stylePrompt(style).isBlank());
+  check(style.isEmpty()); // new learning only accepts terminology; legacy stored style remains readable
   String encoded=LearningRules.encode(rules);check(LearningRules.read(encoded).size()==1);
   var config=new SessionConfig(Map.of("learningRules067",encoded,"clean",false));
   check(config.prepare("学院安排盐工宿里活动").equals("学院安排盐工数理活动"));
@@ -63,6 +63,27 @@ public class Learning67Smoke {
   check(online.analyzeLearning(sel,new PolishCall(null),(body,call)->"{\"rules\":[]}").isEmpty());
   check(LearningRules.input(new LearningSample(99,"A","B","",false,false,7)).getRevision()==7);
   check(!LearningRules.payload(List.of(LearningRules.input(new LearningSample(99,"A","B","",false,false,7)))).contains("revision"));
+  for(String phrase:List.of("好的。","没意思！","有意思","没问题","就听你的","就按你说的办","可以可以","Thank you!")){
+   check(LearningRules.everyday(phrase));
+   check(LearningRules.input(sample(10,"",phrase,false,false))==null);
+  }
+  check(LearningRules.input(sample(11,"opencode","OpenCode",true,true))!=null);
+  check(LearningRules.input(sample(12,"","好的，检查 NVMe",false,false))!=null);
+  check(LearningRules.parse(candidate("word","","好的","","",1),List.of(new LearningInput(1,"","好的，检查 NVMe",false,false))).isEmpty());
+  var adjacent=LearningRules.input(sample(13,"学院开会。盐工宿里发通知","学院开会。盐工数理发通知",true,true));
+  check(LearningRules.parse(candidate("correction","盐工宿里","盐工数理","学院","",13),List.of(adjacent)).size()==1);
+  check(!LearningRules.nearCue("学院开会。\n\n盐工宿里发通知","盐工宿里","学院"));
+  check(!LearningRules.nearCue("学院提到「盐工宿里」","盐工宿里","学院"));
+  check(!LearningRules.nearCue("学院"+"很远".repeat(100)+"盐工宿里","盐工宿里","学院"));
+  var active = new SessionConfig(Map.of("clean",true,"key","synthetic-key","model","synthetic-model","url","https://example.invalid/v1/chat/completions","learningRules067",encoded));
+  check(active.prepare("学院开会。盐工宿里发通知").equals("学院开会。盐工宿里发通知"));
+  check(new SessionConfig(Map.of("learningRules067",encoded,"learningTermsEnabled069",false)).prepare("学院安排盐工宿里活动").equals("学院安排盐工宿里活动"));
+  var cv=new Vocab(List.of(),List.of(),rules);
+  String relevant=cv.scoped("学院开会。盐工宿里发通知",null).llmPromptSection(OutputMode.POLISH);
+  check(relevant.contains("不是强制替换") && relevant.contains("盐工宿里") && relevant.contains("语境：学院"));
+  check(cv.scoped("无关内容盐工宿里",null).llmPromptSection(OutputMode.POLISH).isEmpty());
+  check(cv.scoped("盐工宿里发通知","学院开会。").llmPromptSection(OutputMode.POLISH).contains("盐工数理"));
+  check(config.prepare("学院开会。盐工宿里发通知").equals("学院开会。盐工宿里发通知"));
   System.out.println("PASS mocked learning request, evidence IDs, context/replay/negative cases, privacy selection, style evidence, safe retrieval, manual priority and rollback representation");
  }
 }

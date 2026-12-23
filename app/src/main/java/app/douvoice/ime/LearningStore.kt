@@ -7,6 +7,7 @@ import org.json.JSONObject
 /** Learned entries are separate from the user's existing manual glossary; one revision is reversible. */
 internal object LearningStore {
     const val PREF="learningRules067"
+    const val ENABLED="learningTermsEnabled069"
     private const val BACKUP="learningPrevious067"
     private const val HITS="learningHits067"
     private const val PENDING="learningPending067"

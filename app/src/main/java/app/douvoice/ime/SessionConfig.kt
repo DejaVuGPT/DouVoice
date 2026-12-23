@@ -13,12 +13,12 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
     val configured = key.isNotBlank() && model.isNotBlank() && !key.any{it.isISOControl()} && !model.any{it.isISOControl()} && Net.valid(url)
     private val corrections by lazy { TermCorrections.read(getString(TermCorrections.PREF, "[]")) }
     private val vocab by lazy { Vocab.from(getString("vocab", ""), corrections) }
-    private val learned by lazy {LearningRules.read(getString(LearningStore.PREF,"[]")).filter{r->
+    private val learned by lazy {if(!getBoolean(LearningStore.ENABLED,true))emptyList() else LearningRules.read(getString(LearningStore.PREF,"[]")).filter{r->
         r.kind!="correction" || corrections.none{it.wrong.equals(r.wrong,true)}
     }}
     fun audio(cacheDir: java.io.File): AudioSession {
         val endpoint = getString("asr", Setup.WH)
-        val hotwords=learned.filter{it.enabled && it.kind=="word"}.sortedByDescending{it.evidence}.take(12).map{it.right}
+        val hotwords=learned.filter{it.enabled && it.kind=="word" && LearningRules.usableTerm(it)}.sortedByDescending{it.evidence}.take(12).map{it.right}
         val words = if (endpoint == Echo.URL) (vocab.terms+hotwords).distinct().joinToString("\n") else ""
         return AudioSession(endpoint,getString("ak",""),getString("am","whisper-1"),words,null,null,cacheDir)
     }
@@ -28,7 +28,11 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
 
     fun prepare(raw:String):String {
         val manual=TermCorrections.apply(raw,if(needsModel(raw))corrections.filter{it.context.isNotEmpty()}else corrections)
+        // The model sees contextual suggestions, not replacements, when AI is available.
+        // Only a unique, same-sentence mapping is eligible for conservative local fallback.
+        if(needsModel(raw))return manual
         val selected=LearningRules.relevant(learned,manual).filter{it.kind=="correction"}
+            .groupBy{it.wrong.lowercase(java.util.Locale.ROOT)}.values.filter{it.size==1}.flatten()
         val entries=selected.map{TermCorrections.Entry(it.wrong,it.right,it.cue)}
         val result=TermCorrections.apply(manual,entries)
         if(result!=manual)learningObserver?.invoke(selected.filter{r->
@@ -57,8 +61,8 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
             translate -> PolishReasoning.savedTranslate(getString(PolishReasoning.TRANSLATE_PREF,"{}"),url,model)
             else -> PolishReasoning.saved(getString(PolishReasoning.PREF,"{}"),url,model)
         }
-        val relevant=LearningRules.relevant(learned,text).map{it.right}
-        val adapted=Vocab((vocab.terms+relevant).distinct(),vocab.mappings)
+        val relevant=LearningRules.relevant(learned,text)
+        val adapted=Vocab((vocab.terms+relevant.filter{it.kind=="word"}.map{it.right}).distinct(),vocab.mappings,relevant.filter{it.kind=="correction"})
         val settings = EchoPolisher.Settings(model,if(enabled && configured) adapted else Vocab(),url,effort,
             if(translate) OutputMode.TRANSLATE_TO_ENGLISH else OutputMode.POLISH,
             if(translate)"" else LearningRules.stylePrompt(learned))
@@ -69,6 +73,6 @@ class SessionConfig @JvmOverloads constructor(values: Map<String, *>, outputEngl
 
     private companion object {
         val KEYS=setOf("asr","ak","am","cloud","clean","url","key","model","vocab",TermCorrections.PREF,
-            PolishReasoning.PREF,PolishReasoning.TRANSLATE_PREF,Translate.PREF,Translate.READ,LearningStore.PREF)
+            PolishReasoning.PREF,PolishReasoning.TRANSLATE_PREF,Translate.PREF,Translate.READ,LearningStore.PREF,LearningStore.ENABLED)
     }
 }

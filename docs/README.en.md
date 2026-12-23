@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.69)
+
+Focused terminology learning: skip common everyday replies locally, learn proper names and professional terms, and use nearby semantic context for model-assisted correction rather than blind replacement. Settings includes a learned glossary switch; review and enable terms with select all/deselect all. Existing history, manual dictionary and incremental learning remain intact.
+
+[0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69.apk) · [0.1.69 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69-Plus.apk)
+
 ## [0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.68)
 
 Incremental AI learning: select or deselect the entire current batch (up to 20 snippets), see the count, and confirm before sending. Successfully analyzed unchanged records are skipped; new or edited records become eligible. Failed, canceled or invalid responses stay pending. Older versions did not record per-item analysis status. History and manual dictionary remain intact.

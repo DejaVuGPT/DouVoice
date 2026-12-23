@@ -351,7 +351,7 @@ class Setup : Activity() {
             return
         }
         when (panel) {
-            "learning" -> {window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);header("AI 学习");learningPanel=LearningPanel(this,base).also{it.mount()};return}
+            "learning" -> {window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);header("AI 术语学习");learningPanel=LearningPanel(this,base).also{it.mount()};return}
             "asr" -> {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 header("语音转写"); asrPanel(p); return
@@ -408,6 +408,7 @@ class Setup : Activity() {
         polishRow = row("AI 润色", polishSummary(p)) { openPanel("polish") }
         card();title("专用词库")
         termsRow = row("专用词库", "") { openPanel("terms") }
+        row("AI 术语学习","专业术语、语境纠错与启用管理") { openPanel("learning") }
 
         card();title("权限与诊断")
         permissions = row("权限与备用键盘", "") { openPanel("check") }

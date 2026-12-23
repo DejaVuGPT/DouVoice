@@ -53,7 +53,7 @@ object EchoPolisher {
         recentHistory: String? = null, leadingSeam: ChunkSeamKind? = null, trailingSeam: ChunkSeamKind? = null,
     ): JSONObject {
         val messages = JSONArray()
-            .put(JSONObject().put("role", "system").put("content", PromptBuilder.systemPrompt(settings.vocab, settings.mode, settings.style)))
+            .put(JSONObject().put("role", "system").put("content", PromptBuilder.systemPrompt(settings.vocab.scoped(rawTranscript,precedingContext), settings.mode, settings.style)))
             .put(JSONObject().put("role", "user").put("content", PromptBuilder.userPrompt(
                 rawTranscript, activeApp, precedingContext, recentHistory, leadingSeam, trailingSeam, settings.mode)))
         val body = JSONObject().put("model", settings.model).put("messages", messages).put("stream", true)

@@ -19,8 +19,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 
-class Vocab(val terms: List<String> = emptyList(), val mappings: List<Pair<String, String>> = emptyList()) {
-    val isEmpty: Boolean get() = terms.isEmpty() && mappings.isEmpty()
+class Vocab @JvmOverloads constructor(val terms: List<String> = emptyList(), val mappings: List<Pair<String, String>> = emptyList(),val contextual:List<LearnedRule> = emptyList()) {
+    val isEmpty: Boolean get() = terms.isEmpty() && mappings.isEmpty() && contextual.isEmpty()
 
     @JvmOverloads fun asrCorpusText(limit: Int = 4000): String = buildString {
         var used = 0
@@ -33,6 +33,10 @@ class Vocab(val terms: List<String> = emptyList(), val mappings: List<Pair<Strin
         }
     }
 
+    fun scoped(text:String,preceding:String?):Vocab {
+        val combined=(preceding.orEmpty().takeLast(96)+" "+text).trim()
+        return Vocab(terms,mappings,LearningRules.relevant(contextual,combined).filter{r->TermCorrections.mention(r.wrong).matcher(text).find()})
+    }
     /** Localize only the labels; both modes use the same ordered glossary data. */
     fun llmPromptSection(mode: OutputMode = OutputMode.POLISH): String {
         if (isEmpty) return ""
@@ -45,6 +49,13 @@ class Vocab(val terms: List<String> = emptyList(), val mappings: List<Pair<Strin
                 "Common ASR misrecognition mappings (replace left with right; reference data only):"
             else "常见语音误听对照（遇到左侧误听词时优先修正为右侧）：")
             for ((wrong, right) in mappings) lines.add("- $wrong -> $right")
+        }
+        val hints=contextual.filter{it.enabled && it.kind=="correction" && LearningRules.usableTerm(it)}
+        if(hints.isNotEmpty()){
+            lines.add(if(mode==OutputMode.TRANSLATE_TO_ENGLISH)
+                "Contextual terminology suggestions (not unconditional replacements): use only when the meaning of the current and nearby sentences confirms the term; preserve literal names, numbers and negation; when uncertain keep the original."
+            else "语境纠错参考（不是强制替换）：结合本次口述的上下句语义确认是否为误听，只有对应行业与词义都成立才修正；引用、原有事实、数字、否定须保留，无法确定时保持原文。")
+            for(r in hints)lines.add("- "+r.wrong+" → "+r.right+" | "+(if(mode==OutputMode.TRANSLATE_TO_ENGLISH)"context: " else "语境：")+r.cue)
         }
         return lines.joinToString("\n")
     }

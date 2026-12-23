@@ -12,6 +12,12 @@
 5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
 6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
 
+## [0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.69)
+
+Học thuật ngữ chuyên ngành: bỏ qua câu nói thông thường, học tên riêng và thuật ngữ, dùng ngữ cảnh gần để sửa theo nghĩa thay vì thay thế máy móc. Có công tắc dùng từ điển đã học và chọn/bỏ chọn tất cả khi duyệt hoặc bật thuật ngữ. Giữ nguyên lịch sử và từ điển thủ công.
+
+[0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69.apk) · [0.1.69 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69-Plus.apk)
+
 ## [0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.68)
 
 Học AI tăng dần: chọn hoặc bỏ chọn toàn bộ lô hiện tại (tối đa 20 đoạn), xem số lượng và xác nhận trước khi gửi. Bỏ qua bản ghi đã phân tích không đổi, chỉ học bản mới hoặc đã sửa. Lỗi hoặc hủy vẫn chờ xử lý. Giữ nguyên lịch sử và từ điển thủ công.

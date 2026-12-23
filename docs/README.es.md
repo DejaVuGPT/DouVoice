@@ -12,6 +12,12 @@
 5. Planes y notas a partir de registros de voz
 6. Doble toque para captura y OCR local (Plus)
 
+## [0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.69)
+
+Aprendizaje centrado en terminología: omite respuestas cotidianas, aprende nombres propios y términos profesionales y utiliza el contexto cercano, sin sustituciones automáticas indiscriminadas. Interruptor del diccionario aprendido y selección total para revisar o activar términos. Conserva el historial y el diccionario manual.
+
+[0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69.apk) · [0.1.69 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69-Plus.apk)
+
 ## [0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.68)
 
 Aprendizaje incremental: seleccionar o deseleccionar el lote actual (hasta 20 fragmentos), ver el recuento y confirmar antes de enviar. Los registros analizados sin cambios se omiten; los nuevos o modificados vuelven a estar pendientes. Los fallos o cancelaciones no se marcan. Se conserva el historial y el diccionario manual.

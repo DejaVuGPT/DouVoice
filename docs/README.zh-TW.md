@@ -13,6 +13,12 @@
 5. 由語音記錄生成工作計畫和備忘錄
 6. 雙擊截圖與離線 OCR 取字（Plus 版）
 
+## [0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.69)
+
+聚焦專業術語學習：本機忽略日常短語，學習專名及行業術語，結合鄰近上下文語義糾錯而非強制替換。設定新增使用學習詞庫開關，審核及啟用管理支援全選／取消全選，保留增量學習、歷史和手動詞庫。
+
+[0.1.69](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69.apk) · [0.1.69 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.69/DouVoice-0.1.69-Plus.apk)
+
 ## [0.1.68](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.68)
 
 增量 AI 學習：本批最多20段，一鍵全選或取消全選，顯示已選數量，傳送前仍需確認。成功分析且未變更的記錄不重複分析，新記錄或再次修改才進入待學習；取消、失敗或無效回應仍可重試。保留歷史與手動詞庫。
