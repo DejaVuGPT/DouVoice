@@ -262,7 +262,22 @@ internal class BookHome(private val c:Setup,private val mode:Int) {
         root.addView(row().apply {
             setPadding(dp(16),dp(8),dp(8),dp(6))
             if(mode!=0)addView(link("返回"){c.finish()})
-            flex(label(title,22,Palette.INK,true))
+            if(mode==0) flex(row().apply {
+                val width=c.resources.configuration.screenWidthDp
+                addView(label(title,if(width in 1..349)18 else 22,Palette.INK,true).apply {
+                    maxWidth=dp(((width-168)/2).coerceAtLeast(56))
+                },LinearLayout.LayoutParams(-2,-2))
+                flex(label("开源开发者 @DejaVuGPT",if(width in 1..349)10 else 11,Palette.PRIMARY).apply {
+                    setPadding(dp(6),0,dp(2),0); minHeight=dp(48)
+                    contentDescription="开源开发者 @DejaVuGPT，打开 X 主页"
+                    setOnClickListener {
+                        val profile=Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://x.com/DejaVuGPT")).addCategory(Intent.CATEGORY_BROWSABLE)
+                        try { c.startActivity(profile) } catch(_:ActivityNotFoundException) {
+                            Toast.makeText(c,"找不到可打开链接的浏览器",Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                })
+            }) else flex(label(title,22,Palette.INK,true))
             addView(link("搜索"){ if(search.visibility==View.VISIBLE){search.setText("");search.visibility=View.GONE}
                 else {search.visibility=View.VISIBLE;search.requestFocus()} })
             if(mode==0 || mode==3){

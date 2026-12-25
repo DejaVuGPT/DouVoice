@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.71)
+
+Added the clickable open-source developer credit @DejaVuGPT to the home header, between the title and search. Existing controls and features remain unchanged; install over the previous community version.
+
+[0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.71/DouVoice-0.1.71.apk) · [0.1.71 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.71/DouVoice-0.1.71-Plus.apk)
+
 ## [0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.70)
 
 Prevent unintended terminology insertions: learned words are no longer sent as global ASR hotwords. Optional manual Qwen hotwords are off by default. Glossary references are scoped to the current utterance; unrelated app names are excluded. Suspicious new name clusters trigger one reference-free retry, then preserve the source without insertion if still suspicious. No change to history, API credentials or existing dictionary.

@@ -12,6 +12,12 @@
 5. Planes y notas a partir de registros de voz
 6. Doble toque para captura y OCR local (Plus)
 
+## [0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.71)
+
+Se añadió la mención del desarrollador de código abierto @DejaVuGPT en la cabecera de inicio, entre el título y la búsqueda, con enlace a X. Se mantienen los controles y funciones existentes y la actualización sobre la versión anterior.
+
+[0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.71/DouVoice-0.1.71.apk) · [0.1.71 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.71/DouVoice-0.1.71-Plus.apk)
+
 ## [0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.70)
 
 Evita la inserción de términos no pronunciados: las palabras aprendidas ya no se envían como términos globales de ASR. Los términos manuales de Qwen están desactivados por defecto. El glosario se limita al texto actual; las listas sospechosas provocan un reintento sin referencias. Si falla, se conserva el original sin insertar.

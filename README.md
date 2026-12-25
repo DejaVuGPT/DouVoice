@@ -13,16 +13,24 @@
 5. 语音记录生成工作计划和备忘录
 6. 双击截屏与离线 OCR 取字（Plus 版）
 
-## 最新版 0.1.70
+## 最新版 0.1.71
 
 | 安装包 | 适用场景 |
 |---|---|
-| [豆豆语音 0.1.70](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70.apk) · 约 0.97 MiB | 标准版 |
-| [豆豆语音 0.1.70 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.70/DouVoice-0.1.70-Plus.apk) · 约 15.84 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
+| [豆豆语音 0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.71/DouVoice-0.1.71.apk) · 约 0.97 MiB | 标准版 |
+| [豆豆语音 0.1.71 Plus](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.71/DouVoice-0.1.71-Plus.apk) · 约 15.84 MiB | 标准版全部功能及 Google ML Kit 离线 OCR |
 
-原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 75。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
+原社区包名 `app.douvoice.ime.community` 和签名不变，Android 版本码 76。标准、Plus 任选一个 APK，从 GitHub Releases 下载覆盖更新，不卸载旧版、不清除数据。
 
-## 0.1.70 更新内容
+## 0.1.71 更新内容
+
+- 首页标题右侧、搜索按钮左侧新增「开源开发者 @DejaVuGPT」署名，点击打开开发者 X 主页。
+- 保留搜索、新建、设置、原有录音、词库和输入功能；适配窄屏及系统字体。
+- 原社区包名、签名保持不变，连续版本号覆盖更新。
+
+[完整更新说明](docs/RELEASE-0.1.71.md) · [历史更新日志](CHANGELOG.md) · [接口配置](docs/API-SETUP.md)
+
+## 0.1.70 更新内容（历史）
 
 - 用户实测发现识别原稿中出现未口述的术语串：全局热词存在干扰转写的风险。默认关闭云端转写热词，AI 学习词库不再作为整批 ASR 热词注入；仍供识别后的语境纠错使用。高级设置可选仅千问实时使用最多12个手动词表术语，默认关闭。
 - 中文润色及中译英按每段当前原文筛选词库：只有实际出现的术语或对应误听词和语境才进入模型参考；不发送无关词库或前台应用名。保留原有显式语境与专业术语校正。
