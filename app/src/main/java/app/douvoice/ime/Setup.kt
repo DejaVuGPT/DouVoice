@@ -137,6 +137,9 @@ class Setup : Activity() {
     public override fun onPause() { book?.pause(); learningPanel?.pause(); if (open.get() === this) open.clear(); super.onPause() }
     override fun onRequestPermissionsResult(request: Int, names: Array<out String>, results: IntArray) {
         super.onRequestPermissionsResult(request, names, results); sync()
+        if(request==78){
+            if(micGranted())book?.dictate() else toast("语音备忘需要麦克风权限，可在设置中开启")
+        }
     }
 
     // ---------- building blocks (all colors from Palette) ----------
@@ -151,8 +154,21 @@ class Setup : Activity() {
         box.addView(this)
     }
 
-    private fun title(s: String) = label(s, Palette.SECTION_TITLE_SP, true).apply { isAccessibilityHeading = true }
+    private fun title(s: String) = label(s, Palette.SECTION_TITLE_SP, true).apply {
+        isAccessibilityHeading = true
+        setTextColor(Palette.PRIMARY)
+    }
     private fun caption(s: String) = label(s, Palette.CAPTION_SP, false)
+
+    private val frost by lazy { Frost(this) }
+    private fun backdrop()=frost.backdrop()
+
+    private fun glass(radius: Int = 24) =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xecffffff.toInt(), 0x99ffffff.toInt(), 0xcaffffff.toInt())).apply {
+            cornerRadius = dp(radius).toFloat()
+            setStroke(dp(1), 0xeaffffff.toInt())
+        }
 
     private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(radius).toFloat()
@@ -254,7 +270,10 @@ class Setup : Activity() {
 
     private fun card() {
         box = vertical()
-        box.background = rounded(Palette.SURFACE, Palette.RADIUS_CARD)
+        box.background = glass()
+        box.clipToOutline=true
+        box.elevation = dp(2).toFloat()
+        box.outlineSpotShadowColor = Palette.PRIMARY
         box.setPadding(dp(Palette.CARD_PADDING), dp(12), dp(Palette.CARD_PADDING), dp(12))
         base.addView(box, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(Palette.ROW_GAP) })
     }
@@ -318,7 +337,7 @@ class Setup : Activity() {
     public override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         val p = prefs(this)
-        val root = vertical().apply { setBackgroundColor(Palette.BACKGROUND) }
+        val root = vertical().apply { background = backdrop() }
         val sc = ScrollView(this).apply { isFillViewport = true }
         base = vertical().apply {
             setPadding(dp(16), dp(12), dp(16), dp(12))
@@ -327,7 +346,7 @@ class Setup : Activity() {
         sc.addView(base)
         root.addView(sc, LinearLayout.LayoutParams(-1, 0, 1f))
         footer = vertical().apply {
-            visibility = View.GONE; setBackgroundColor(Palette.BACKGROUND)
+            visibility = View.GONE
             setPadding(dp(16), 0, dp(16), dp(8))
         }
         root.addView(footer, LinearLayout.LayoutParams(-1, -2))
@@ -351,6 +370,8 @@ class Setup : Activity() {
             return
         }
         when (panel) {
+            "storage" -> {header("数据与存储");storagePanel();return}
+            "about" -> { header("关于豆豆语音"); aboutPage(); return }
             "learning" -> {window.addFlags(WindowManager.LayoutParams.FLAG_SECURE);header("AI 术语学习");learningPanel=LearningPanel(this,base).also{it.mount()};return}
             "asr" -> {
                 window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -374,7 +395,10 @@ class Setup : Activity() {
         header("设置")
         // Permission problems surface here instead of needing to dig.
         card()
-        box.background = rounded(Palette.WARNING, Palette.RADIUS_CARD)
+        box.background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(0xffffefd1.toInt(), 0xe6fffaf0.toInt())).apply {
+            cornerRadius = dp(24).toFloat(); setStroke(dp(1), Color.WHITE)
+        }
         warning = box
         warningRow = row("需要处理权限", state()) { openPanel("check") }.apply { title.setTypeface(null, Typeface.BOLD) }
         warning?.visibility = if (needsAction()) View.VISIBLE else View.GONE
@@ -386,7 +410,7 @@ class Setup : Activity() {
                 if (on && Bubble.instance == null) { toast("请开启系统无障碍"); openPanel("check") }
                 else sync()
             }
-            caption("单击悬浮球进行中文听写。长按功能在「外观与手势」中设置。")
+            caption("单击开始中文听写，长按操作可在「外观与手势」中设置。")
             if (ScreenTextBridge.available()) {
                 toggle("双击截屏取字", p.getBoolean("doubleTapOcr", true)).setOnCheckedChangeListener { _, on ->
                     p.edit().putBoolean("doubleTapOcr", on).apply()
@@ -394,32 +418,33 @@ class Setup : Activity() {
                 caption("关闭后单击直接听写，无需等待第二次点击。")
             }
         } else caption("此系统可使用豆豆语音键盘，请在「权限」中启用。")
-        languageRow = row("备用键盘语言与英文朗读", languageLabel(p)) { chooseLanguage(p) }
+        languageRow = row("输出语言与英文朗读", languageLabel(p)) { chooseLanguage(p) }
         draft = row("复制未填入的草稿", "上次听写没有填入，可复制到剪贴板", Trail.NONE, ::clip).apply {
             view.visibility = if (BubbleCapture.recovery == null) View.GONE else View.VISIBLE
         }
 
         if(Build.VERSION.SDK_INT>=33){
             card();title("外观与手势")
-            row("悬浮球与长按功能","大小、透明度、位置、长按 2 秒左右滑动"){openPanel("bubble")}
+            row("悬浮球与长按功能","大小、透明度、位置与滑动手势"){openPanel("bubble")}
         }
         card();title("AI 服务与模型")
         asrRow = row("语音转写", asrSummary(p)) { openPanel("asr") }
         polishRow = row("AI 润色", polishSummary(p)) { openPanel("polish") }
-        card();title("专用词库")
+        card();title("词库与学习")
         termsRow = row("专用词库", "") { openPanel("terms") }
         row("AI 术语学习","专业术语、语境纠错与启用管理") { openPanel("learning") }
 
+        card();title("数据与存储")
+        row("备份与恢复","备忘录、个人词库和普通记录保留数量"){openPanel("storage")}
         card();title("权限与诊断")
         permissions = row("权限与备用键盘", "") { openPanel("check") }
         row("故障记录", "最近 1000 条事件，只存本机，可导出") { openPanel("diagnostics") }
         card(); title("版本与关于")
+        row("关于豆豆语音","开源项目 · @DejaVuGPT"){openPanel("about")}
         updateRows()
         label("推荐链接", Palette.CAPTION_SP, true).apply { setPadding(0, dp(14), 0, dp(2)) }
-        row("GrokBot", "打开邀请链接", Trail.LINK) { openInvitation("https://t.co/4sa9wf1W3D") }
-        row("Hark Pro", "打开邀请链接", Trail.LINK) { openInvitation("https://hark.com/r/U2RK3K") }
-        caption("以上为邀请链接，与语音输入功能无关。")
-        val nav=LinearLayout(this).apply {gravity=Gravity.CENTER;setBackgroundColor(Palette.SURFACE)}
+        invitationRows()
+        val nav=LinearLayout(this).apply {gravity=Gravity.CENTER; background=glass(28);clipToOutline=true}
         for((name,action) in listOf<Pair<String,()->Unit>>("首页" to {
             if(intent.getBooleanExtra("fromRecords",false))setResult(RESULT_OK,Intent().putExtra("home",true))
             finish()
@@ -469,11 +494,20 @@ class Setup : Activity() {
             setTextColor(Palette.PRIMARY);textSize=16f
             setOnClickListener { EnglishSpeech.play(this@Setup,"Hello! This is a preview of your English voice.") }
         }
-        val options=vertical().apply {
-            setPadding(dp(22),0,dp(22),0);addView(read);addView(speed);addView(slider);addView(sample)
-        }
-        AlertDialog.Builder(this).setTitle("输出语言").setView(options)
-            .setSingleChoiceItems(labels, labels.indexOf(languageLabel(p))) { dialog, index ->
+        val options=vertical().apply {setPadding(dp(18),dp(12),dp(18),dp(6))}
+        val dialog=AlertDialog.Builder(this).setTitle("输出语言")
+            .setView(ScrollView(this).apply{addView(options)}).setNegativeButton("完成",null).create()
+        val selected=labels.indexOf(languageLabel(p))
+        val tabs=LinearLayout(this).apply{background=frost.surface();clipToOutline=true;setPadding(dp(4),dp(4),dp(4),dp(4))}
+        options.addView(tabs)
+        labels.forEachIndexed{index,value->
+            val tab=TextView(this).apply{
+                text=if(index==0)value else "中文转英文"
+                frost.style(this,index==selected);isSelected=index==selected
+                if(!isSelected){clipToOutline=false;background=frost.press(radius=18)}
+            }
+            tabs.addView(tab,LinearLayout.LayoutParams(0,-2,1f))
+            tab.setOnClickListener{
                 dialog.dismiss()
                 if (index == 1 && (!p.getBoolean("clean", false) ||
                         !Net.valid(p.getString("url", DS).orEmpty()) ||
@@ -487,7 +521,44 @@ class Setup : Activity() {
                     p.edit().putBoolean(Translate.PREF, index == 1).apply()
                     sync()
                 }
-            }.setNegativeButton("取消", null).show()
+            }
+        }
+        options.addView(TextView(this).apply{
+            text="备用键盘按所选语言输出。语音备忘使用中文。"
+            textSize=13f;setTextColor(Palette.SECONDARY);setPadding(dp(4),dp(10),dp(4),dp(18))
+        })
+        options.addView(vertical().apply{
+            background=glass(20);setPadding(dp(14),dp(6),dp(14),dp(12))
+            addView(read);addView(speed);addView(slider)
+            frost.style(sample);addView(sample)
+        })
+        frost.dialog(dialog)
+    }
+
+    private fun invitationRows() {
+        row("GrokBot", "打开邀请链接", Trail.LINK) { openInvitation("https://t.co/4sa9wf1W3D") }
+        row("Hark Pro", "打开邀请链接", Trail.LINK) { openInvitation("https://hark.com/r/U2RK3K") }
+        caption("以上为邀请链接，与语音输入功能无关。")
+    }
+
+    private fun aboutPage() {
+        val repo="https://github.com/DejaVuGPT/DouVoice"
+        card()
+        box.addView(ImageView(this).apply { setImageResource(R.mipmap.launcher) },
+            LinearLayout.LayoutParams(dp(84),dp(84)).apply{gravity=Gravity.CENTER_HORIZONTAL})
+        label("豆豆语音",22,true).apply { gravity=Gravity.CENTER }
+        caption("开源语音输入与备忘录  ·  "+VersionLabel.format(BuildConfig.VERSION_NAME,BuildConfig.FLAVOR)).apply { gravity=Gravity.CENTER }
+        card(); title("开发者")
+        row("parajo.dev","访问开发者网站",Trail.LINK){openInvitation("https://parajo.dev/")}
+        row("@DejaVuGPT","在 X 上查看作者动态",Trail.LINK){openInvitation("https://x.com/DejaVuGPT")}
+        card(); title("邀请链接")
+        invitationRows()
+        card(); title("开源项目")
+        row("GitHub 源码","DejaVuGPT / DouVoice",Trail.LINK){openInvitation(repo)}
+        row("问题反馈","提交建议或报告故障",Trail.LINK){openInvitation("$repo/issues")}
+        row("Apache License 2.0","查看项目许可证",Trail.LINK){openInvitation("$repo/blob/HEAD/LICENSE")}
+        row("第三方致谢","Echo 等开源项目与许可声明",Trail.LINK){openInvitation("$repo/blob/HEAD/THIRD_PARTY_NOTICES.md")}
+        card(); title("版本");updateRows()
     }
 
     private fun updateRows() {
@@ -521,12 +592,12 @@ class Setup : Activity() {
         val bar = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         bar.addView(TextView(this).apply {
             text = "‹"; textSize = 30f; setTextColor(Palette.INK); gravity = Gravity.CENTER
-            contentDescription = "返回"; background = ripple(null); isClickable = true
+            contentDescription = "返回"; background = frost.press(glass(24)); isClickable = true
             setOnClickListener { finish() }
         }, LinearLayout.LayoutParams(dp(Palette.MIN_TOUCH), dp(Palette.MIN_TOUCH)))
         bar.addView(TextView(this).apply {
             text = title; textSize = Palette.PAGE_TITLE_SP.toFloat(); setTextColor(Palette.INK)
-            setTypeface(null, Typeface.BOLD); isAccessibilityHeading = true; setPadding(dp(4), 0, 0, 0)
+            setTypeface(null, Typeface.BOLD); isAccessibilityHeading = true; setPadding(dp(12), 0, 0, 0)
         })
         base.addView(bar, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
     }
@@ -635,23 +706,189 @@ class Setup : Activity() {
         row("切换键盘", "选择当前使用的输入法", Trail.NONE) { getSystemService(InputMethodManager::class.java).showInputMethodPicker() }
     }
 
+    private var backupStatus:TextView?=null
+    private val backupListener=SharedPreferences.OnSharedPreferenceChangeListener{_,_->refreshBackup()}
+    private fun refreshBackup(){
+        val p=LocalBackup.prefs(this)
+        val time=p.getLong("time",0)
+        backupStatus?.text=(if(p.getBoolean("failed",false))"上次备份失败，请检查空间后重试。\n" else "")+
+            (if(LocalBackup.enabled(this) && !p.getBoolean("scheduled",false))"每日任务未启动，仍会在内容变化后备份。\n" else "")+
+            if(time==0L)"尚未备份" else "上次备份  "+LocalBackup.format(time)+"\n"+
+                p.getInt("notes",0)+" 条记录 · "+p.getInt("words",0)+" 条词库内容\n"+p.getString("name","")
+    }
+    override fun onDestroy(){
+        if(backupStatus!=null)LocalBackup.prefs(this).unregisterOnSharedPreferenceChangeListener(backupListener)
+        super.onDestroy()
+    }
+    private fun storagePanel(){
+        card();title("本地备份")
+        caption("备份长期保留的文字、待办、个人词表、手动纠错和已确认的学习规则。不含普通临时记录、录音和 API 配置。")
+        if(Build.VERSION.SDK_INT>=29){
+            val p=LocalBackup.prefs(this)
+            caption("下载 / DouVoice  ·  卸载后保留\n文件未加密，请勿分享给他人。")
+            toggle("自动备份",LocalBackup.enabled(this)).setOnCheckedChangeListener{_,on->
+                p.edit().putBoolean("auto",on).apply()
+                LocalBackup.schedule(this)
+                if(on)backupNow() else toast("已暂停自动备份，已有文件保留")
+            }
+            caption("更改后自动保存，每天定期检查。自动备份保留 30 天，手动备份不自动清理。")
+            backupStatus=caption("").apply{setTextIsSelectable(true)}
+            p.registerOnSharedPreferenceChangeListener(backupListener);refreshBackup()
+            button("立即备份",true){backupNow()}
+        }else{
+            caption("本机需手动选择保存位置。备份未加密，请妥善保管。")
+            button("保存备份文件",true){exportFile(793,LocalBackup.fileName(),"application/octet-stream")}
+        }
+        card();title("恢复与导出")
+        caption("重装后选择下载 / DouVoice 中最新的 .dvbackup 文件。恢复会合并记录，保留本机已有内容。")
+        button("从备份恢复"){
+            val pick=Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(android.provider.DocumentsContract.EXTRA_INITIAL_URI,Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADownload%2FDouVoice"))
+            try{startActivityForResult(pick,790)}catch(_:ActivityNotFoundException){toast("找不到文件管理器")}
+        }
+        button("导出备忘录 TXT"){exportFile(791,"豆豆备忘录.txt","text/plain")}
+        button("导出个人词库"){exportFile(792,"豆豆词库-"+LocalBackup.fileName(),"application/octet-stream")}
+        card();title("语音记录")
+        val capacity=button("普通记录保留 ${VoiceBook.capacity(this)} 条") {}
+        capacity.setOnClickListener {
+            val limits=listOf(100,500,1000)
+            AlertDialog.Builder(this).setTitle("普通记录保留数量").setItems(limits.map{"$it 条"}.toTypedArray()){_,i->
+                val value=limits[i]
+                fun applyLimit(){
+                    prefs(this).edit().putInt("recentCapacity",value).apply()
+                    capacity.text="普通记录保留 $value 条"
+                }
+                if(value<VoiceBook.capacity(this)) AlertDialog.Builder(this)
+                    .setMessage("下次清理时，超过 $value 条的普通记录会永久删除。确认缩减？")
+                    .setPositiveButton("缩减"){_,_->applyLimit()}.setNegativeButton("取消",null).show()
+                else applyLimit()
+            }.show()
+        }
+        caption("备忘、长期保留的记录和待办长期保留，不占普通记录名额。")
+    }
+    private fun backupNow(){
+        toast("正在备份")
+        LocalBackup.save(this,true){ok->
+            if(!isDestroyed && !isFinishing){refreshBackup();toast(if(ok)"已备份到下载 / DouVoice" else "备份失败，请检查剩余空间")}
+        }
+    }
+    private fun exportFile(code:Int,name:String,mime:String){
+        try{startActivityForResult(Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType(mime).putExtra(Intent.EXTRA_TITLE,name),code)}
+        catch(_:ActivityNotFoundException){toast("无法打开文件管理器")}
+    }
+    private fun fileResult(code:Int,uri:Uri){
+        if(uri.scheme!="content"){toast("请选择本机文件");return}
+        if(code==790){
+            LocalBackup.worker.execute{
+                val archive=runCatching{contentResolver.openInputStream(uri)!!.use{MemoArchive.read(it)}}.getOrNull()
+                runOnUiThread{
+                    if(isFinishing || isDestroyed)return@runOnUiThread
+                    if(archive==null){toast("备份损坏、格式不符或超过 16 MB，未更改数据");return@runOnUiThread}
+                    frost.dialog(AlertDialog.Builder(this).setTitle("合并本地备份")
+                        .setMessage("${archive.notes.size} 条记录 · ${archive.words} 条词库内容\n\n相同时间和正文的记录会跳过。词条冲突时保留本机版本。只恢复你信任的备份。")
+                        .setNegativeButton("取消",null).setPositiveButton("恢复"){_,_->
+                            VoiceBook.restore(this,archive,{n,w->
+                                if(!isDestroyed && !isFinishing){
+                                    val result=AlertDialog.Builder(this).setTitle("恢复完成")
+                                        .setMessage("新增 $n 条记录和 $w 条词库内容。\n已有内容已保留。")
+                                        .setPositiveButton("完成",null)
+                                    if(Build.VERSION.SDK_INT>=29 && !LocalBackup.enabled(this)){
+                                        result.setNegativeButton("开启自动备份"){_,_->
+                                            LocalBackup.prefs(this).edit().putBoolean("auto",true).apply()
+                                            LocalBackup.schedule(this)
+                                            LocalBackup.dirty(this)
+                                            recreate()
+                                        }
+                                    }
+                                    frost.dialog(result.create())
+                                }
+                            },{toast("无法合并，请检查词库容量和本机空间")})
+                        }.create())
+                }
+            }
+        }else VoiceBook.snapshot(this,{toast("读取失败")}){archive->
+            LocalBackup.worker.execute{
+                val ok=runCatching{
+                    val bytes=when(code){
+                        791->archive.notes.joinToString("\n\n"){LocalBackup.format(it.time)+"\n"+it.text}.toByteArray()
+                        792->archive.copy(notes=emptyList()).bytes()
+                        else->archive.bytes()
+                    }
+                    contentResolver.openOutputStream(uri,"wt")!!.use{it.write(bytes)}
+                }.isSuccess
+                runOnUiThread{if(!isDestroyed)toast(if(ok)"导出完成" else "导出失败，请检查文件位置和空间")}
+            }
+        }
+    }
+
     private fun diagnostics() {
-        card(); caption("保留最近 1000 条录音、转写、润色、重试与填字事件。只存在手机，不自动上传。")
-        button("导出诊断 TXT") {
+        var lines=emptyList<String>()
+        card();title("运行概览")
+        val summary=caption("")
+        caption("仅保留最近 1000 条事件，不含录音、正文和密钥。")
+        button("导出诊断文件  ·  TXT",true) {
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain")
                 .putExtra(Intent.EXTRA_TITLE, "豆豆语音-诊断.txt")
             try { startActivityForResult(save, 43) } catch (_: ActivityNotFoundException) { toast("找不到系统文件保存界面") }
         }
-        val report = label(VoiceJournal.report(this), 13, false).apply { setTextIsSelectable(true) }
-        button("清空记录") {
+        val clear=button("清空故障记录"){}
+        frost.style(clear,negative=true)
+        card();val heading=title("最近事件")
+        val entries=vertical()
+        box.addView(entries)
+        var shown=0
+        val more=button("再看 20 条"){}
+        fun appendPage(){
+            val end=minOf(lines.size,shown+20)
+            for(i in shown until end){
+                val parts=lines[i].split(" | ")
+                if(parts.size<5)continue
+                val entry=vertical().apply{
+                    setPadding(dp(12),dp(10),dp(12),dp(10));background=frost.surface(16)
+                }
+                fun line(t:String,strong:Boolean){
+                    entry.addView(TextView(this).apply{
+                        text=t;textSize=if(strong)15f else 13f
+                        if(strong)setTypeface(null,Typeface.BOLD)
+                        setTextColor(if(strong)Palette.INK else Palette.SECONDARY);setTextIsSelectable(true)
+                        setPadding(0,dp(2),0,dp(2))
+                    })
+                }
+                line(parts[3]+" · "+parts[4],true)
+                line(parts[0]+"  ·  "+parts[2],false)
+                line(listOfNotNull("任务 "+parts[1],parts.getOrNull(5)?.takeUnless{it=="–"}?.let{"代码 "+it},parts.getOrNull(6)).joinToString("  ·  "),false)
+                entries.addView(entry,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+            }
+            shown=end;more.visibility=if(end<lines.size)View.VISIBLE else View.GONE
+        }
+        fun refreshReport(){
+            val report=VoiceJournal.report(this)
+            summary.text=report.substringBefore("\n\n").lines().drop(2).joinToString("\n")
+            lines=report.substringAfter("\n\n","").lines().drop(1).filter{it.contains(" | ")}
+            heading.text=if(lines.isEmpty())"暂无故障记录" else "最近事件  ·  ${lines.size}"
+            clear.visibility=if(lines.isEmpty())View.GONE else View.VISIBLE
+            entries.removeAllViews();shown=0;appendPage()
+        }
+        more.setOnClickListener{appendPage()}
+        clear.setOnClickListener{
             AlertDialog.Builder(this).setMessage("清空本机故障记录？已导出的文件不会删除。")
-                .setPositiveButton("清空") { _, _ -> VoiceJournal.clear(this); report.text = VoiceJournal.report(this) }
+                .setPositiveButton("清空") { _, _ -> VoiceJournal.clear(this);refreshReport() }
                 .setNegativeButton("取消", null).show()
         }
+        refreshReport()
     }
 
     override fun onActivityResult(request: Int, result: Int, data: Intent?) {
         super.onActivityResult(request, result, data)
+        if(request in 790..793){
+            if(result==RESULT_OK && intent.getStringExtra("panel")=="storage")data?.data?.let{fileResult(request,it)}
+            return
+        }
+        if(request==73 && result==RESULT_OK){
+            book?.dictated(data?.getStringExtra("memoText").orEmpty(),data?.getStringExtra("memoOriginal").orEmpty())
+            return
+        }
         if(request==64 && result==RESULT_OK && data?.getBooleanExtra("home",false)==true){finish();return}
         if (request != 43 || result != RESULT_OK) return
         val uri = data?.data ?: return

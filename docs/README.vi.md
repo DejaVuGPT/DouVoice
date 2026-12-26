@@ -12,6 +12,12 @@
 5. Kế hoạch công việc và ghi chú từ bản ghi giọng nói
 6. Chạm hai lần để chụp màn hình và OCR ngoại tuyến (Plus)
 
+## [0.1.83](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.83)
+
+Ghi chú giọng nói, ghi âm, xoá nhiều mục, chia sẻ và sao lưu cục bộ. Chỉ gửi các đoạn đã chọn để học thuật ngữ. Xoá hàng loạt sẽ xoá ngay cả các công việc liên kết.
+
+[APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83.apk) · [Plus APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83-Plus.apk)
+
 ## [0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.71)
 
 Thêm tên nhà phát triển mã nguồn mở @DejaVuGPT có thể nhấn vào ở đầu trang chủ, giữa tiêu đề và nút tìm kiếm. Giữ nguyên các chức năng và hỗ trợ cập nhật đè phiên bản cũ.

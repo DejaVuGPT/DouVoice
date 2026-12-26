@@ -14,30 +14,61 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
     private var progress:AlertDialog?=null
     private var saving=false
     private lateinit var summary:TextView
+    private val counters=ArrayList<TextView>()
     private lateinit var effect:TextView
     private fun dp(v:Int)=kotlin.math.round(v*c.resources.displayMetrics.density).toInt()
     private fun caption(text:String)=TextView(c).apply{
         this.text=text;textSize=14f;setTextColor(Palette.SECONDARY);setPadding(dp(8),dp(8),dp(8),dp(8))
     }
+    private val frost=Frost(c)
+    private lateinit var group:LinearLayout
+    private fun section(name:String){
+        group=LinearLayout(c).apply{
+            orientation=LinearLayout.VERTICAL;background=frost.surface()
+            setPadding(dp(12),dp(6),dp(12),dp(14))
+            addView(caption(name).apply{textSize=16f;setTextColor(Palette.PRIMARY);setTypeface(null,android.graphics.Typeface.BOLD)})
+        }
+        root.addView(group,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
+    }
     private fun item(text:String,action:()->Unit){
-        root.addView(Button(c).apply{
-            this.text=text;isAllCaps=false;minimumHeight=dp(48);setOnClickListener{action()}
-        },LinearLayout.LayoutParams(-1,-2))
+        group.addView(TextView(c).apply{
+            this.text=text;frost.style(this,text=="分析新片段",text=="清空 AI 学习");setOnClickListener{action()}
+        },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(6)})
     }
     private fun alive()=live && !c.isFinishing && !c.isDestroyed
     fun mount(){
-        root.addView(caption("只学习专名、行业术语和误听纠错。常用口语本机过滤；结合上下句语义，避免机械替换。已分析记录不重复发送。"))
-        root.addView(Switch(c).apply{
-            text="使用学习词库";isChecked=Setup.prefs(c).getBoolean(LearningStore.ENABLED,true)
+        section("个人词库")
+        group.addView(Switch(c).apply{
+            text="使用学习词库";textSize=17f;setTextColor(Palette.INK)
+            isChecked=Setup.prefs(c).getBoolean(LearningStore.ENABLED,true)
             setOnCheckedChangeListener{_,on->Setup.prefs(c).edit().putBoolean(LearningStore.ENABLED,on).apply()}
             minimumHeight=dp(48);setPadding(dp(8),0,dp(8),0)
         })
-        root.addView(caption("关闭后不使用 AI 学习成果，历史和手动词库不受影响。"))
-        summary=caption("");root.addView(summary)
-        effect=caption("");root.addView(effect)
+        group.addView(caption("优先学习你改过的词。新词由你确认后加入，关闭不影响手动词库。"))
+        val metrics=LinearLayout(c)
+        for(name in listOf("待学习","已分析","待确认")){
+            val tile=LinearLayout(c).apply{
+                orientation=LinearLayout.VERTICAL;gravity=android.view.Gravity.CENTER
+                background=frost.surface(16);setPadding(0,dp(10),0,0)
+            }
+            val value=TextView(c).apply{
+                setTextColor(Palette.PRIMARY);textSize=22f;setTypeface(null,android.graphics.Typeface.BOLD)
+                text="–"
+            }
+            counters.add(value);tile.addView(value)
+            tile.addView(caption(name).apply{textSize=13f})
+            metrics.addView(tile,LinearLayout.LayoutParams(0,-2,1f).apply{setMargins(dp(3),0,dp(3),0)})
+        }
+        group.addView(metrics,LinearLayout.LayoutParams(-1,-2).apply{setMargins(0,dp(6),0,dp(6))})
+        summary=caption("").apply{textSize=14f;setTextColor(Palette.INK);setLineSpacing(dp(5).toFloat(),1f)}
+        group.addView(summary)
         item("分析新片段"){select()}
+        group.addView(caption("只学习专有名词。优先识别你改过的词和在不同语句中反复出现的词。"))
+        section("审核与管理")
         item("待确认术语"){review(LearningStore.pending(c))}
         item("管理学习词库"){manage()}
+        section("使用情况")
+        effect=caption("");group.addView(effect)
         item("撤销上次更改"){if(LearningStore.undo(c)){refresh();toast("已恢复上次规则")}else toast("没有可撤销的规则")}
         item("清空 AI 学习"){
             AlertDialog.Builder(c).setTitle("清空学习").setMessage("删除学习规则、回退版本、本地纠错样本、分析状态和本地命中次数；保留原始语音历史及手动词库。")
@@ -53,13 +84,16 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
         val rules=LearningStore.rules(c)
         VoiceBook.learningStats(c){n->
             if(!alive())return@learningStats
-            effect.text="留存听写：近7天 ${n[0]} 条，人工修订 ${n[1]} 条；前7天 ${n[2]} 条，人工修订 ${n[3]} 条。\n仅统计保留记录，不代表全部准确率或学习因果效果。"
+            effect.text="近 7 天 ${n[0]} 条，人工修订 ${n[1]} 条\n前 7 天 ${n[2]} 条，人工修订 ${n[3]} 条。\n仅统计本机留存的听写记录。"
         }
         VoiceBook.learning(c){samples->
             if(!alive())return@learning
             val usable=samples.inputs
             val corrected=usable.count{it.edited}
-            summary.text="待学习 ${samples.pending} 条 · 已分析 ${samples.analyzed} 条\n本批 ${usable.size} 条（人工纠错 ${corrected} 条）\n已启用规则 ${rules.count{it.enabled}} 条 · 已停用 ${rules.count{!it.enabled}} 条 · 待确认 ${LearningStore.pending(c).count{LearningRules.usableTerm(it)}} 条\n本地纠错命中 ${rules.sumOf{LearningStore.hits(c,it.key)}} 次（非准确率）"
+            val counts=listOf(samples.pending,samples.analyzed,LearningStore.pending(c).count{LearningRules.usableTerm(it)})
+            counters.forEachIndexed{i,v->v.text=counts[i].toString()}
+            summary.text="本批 ${usable.size} 条，含 ${corrected} 条人工纠错\n已启用 ${rules.count{it.enabled}} 条规则  ·  已停用 ${rules.count{!it.enabled}} 条\n本地替换 ${rules.sumOf{LearningStore.hits(c,it.key)}} 次，不含 AI 润色"
+
         }
     }
     private fun select(){
@@ -71,21 +105,22 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
             if(inputs.isEmpty()){toast("没有新的待学习片段；新增语音或人工纠错后再学习");return@learning}
             val labels=inputs.map{i->
                 if(i.edited)"人工修改（"+(if(i.known)"已知来源" else "旧记录")+")\n"+i.before+" → "+i.after
-                else "旧记录／仅术语候选\n"+i.after
+                else "转写或旧记录 · 仅提取术语\n"+i.after
             }.toTypedArray()
             val chosen=BooleanArray(inputs.size){inputs[it].edited && inputs[it].known}
             val box=LinearLayout(c).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(4),dp(16),dp(4))}
             val bar=LinearLayout(c).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
             val count=caption("")
-            val toggle=Button(c).apply{isAllCaps=false;textSize=14f}
+            val toggle=Button(c).apply{frost.style(this);textSize=14f}
             bar.addView(count,LinearLayout.LayoutParams(0,-2,1f))
             bar.addView(toggle,LinearLayout.LayoutParams(-2,-2))
             box.addView(bar)
             val list=ListView(c).apply{
-                choiceMode=ListView.CHOICE_MODE_MULTIPLE
+                selector=frost.press(radius=14);scrollBarSize=dp(2)
+            choiceMode=ListView.CHOICE_MODE_MULTIPLE
                 adapter=ArrayAdapter(c,android.R.layout.simple_list_item_multiple_choice,labels)
             }
-            box.addView(list,LinearLayout.LayoutParams(-1,dp(320)))
+            box.addView(list,LinearLayout.LayoutParams(-1,dp(256),1f))
             fun sync(){
                 count.text="已选 "+chosen.count{it}+"/"+chosen.size+" · 待学习 "+samples.pending
                 toggle.text=if(chosen.all{it})"取消全选" else "全选"
@@ -98,20 +133,21 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
                 sync()
             }
             sync()
+            box.addView(caption("只将勾选的文字发给当前 AI 服务，可能计费。不发送录音或其他记录。"))
             val dialog=AlertDialog.Builder(c).setTitle("选择学习片段").setView(box)
-                .setNegativeButton("取消",null).setPositiveButton("确认所选",null).create()
-            dialog.show()
+                .setNegativeButton("取消",null).setPositiveButton("开始分析",null).create()
+            frost.dialog(dialog)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
                 val selected=inputs.filterIndexed{idx,_->chosen[idx]}
                 if(selected.isEmpty()){toast("请选择至少一个片段");return@setOnClickListener}
                 dialog.dismiss()
-                AlertDialog.Builder(c).setTitle("发送所选学习片段？")
-                    .setMessage("将你选中的 ${selected.size} 条片段发往当前 AI 润色服务分析，服务商可能计费。不会发送其它历史或原始录音。明显敏感的片段已在本机排除。")
-                    .setNegativeButton("取消",null).setPositiveButton("开始分析"){_,_->analyze(config,selected)}.show()
+                VoiceBook.learningMemory(c){memory->
+                    if(alive() && !saving && call==null)analyze(config,selected,memory)
+                }
             }
         }
     }
-    private fun analyze(config:SessionConfig,inputs:List<LearningInput>){
+    private fun analyze(config:SessionConfig,inputs:List<LearningInput>,memory:LearningMemory){
         if(call!=null || saving || !alive())return
         if(!config.enabled || !config.configured){toast("请先开启并配置 AI 润色服务；未发送任何片段");return}
         val active=PolishCall()
@@ -120,7 +156,7 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
             .setNegativeButton("取消"){_,_->active.cancel();call=null;progress=null}
             .setOnCancelListener{active.cancel();call=null;progress=null}.show()
         Thread({
-            val result=runCatching{config.analyzeLearning(inputs,active)}
+            val result=runCatching{memory.screen(config.analyzeLearning(inputs,active),inputs)}
             h.post{
                 if(!alive() || call!==active)return@post
                 call=null;progress?.dismiss();progress=null
@@ -146,13 +182,14 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
         val box=LinearLayout(c).apply{orientation=LinearLayout.VERTICAL;setPadding(dp(16),dp(4),dp(16),dp(4))}
         val bar=LinearLayout(c).apply{orientation=LinearLayout.HORIZONTAL;gravity=android.view.Gravity.CENTER_VERTICAL}
         val count=caption("")
-        val toggle=Button(c).apply{isAllCaps=false;textSize=14f}
+        val toggle=Button(c).apply{frost.style(this);textSize=14f}
         bar.addView(count,LinearLayout.LayoutParams(0,-2,1f));bar.addView(toggle,LinearLayout.LayoutParams(-2,-2));box.addView(bar)
         val list=ListView(c).apply{
+            selector=frost.press(radius=14);scrollBarSize=dp(2)
             choiceMode=ListView.CHOICE_MODE_MULTIPLE
             adapter=ArrayAdapter(c,android.R.layout.simple_list_item_multiple_choice,labels)
         }
-        box.addView(list,LinearLayout.LayoutParams(-1,dp(320)))
+        box.addView(list,LinearLayout.LayoutParams(-1,dp(256),1f))
         fun sync(){
             count.text="已选 "+chosen.count{it}+"/"+chosen.size
             toggle.text=if(chosen.all{it})"取消全选" else "全选"
@@ -167,7 +204,7 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
         sync()
         val builder=AlertDialog.Builder(c).setTitle(title).setView(box).setNegativeButton("取消",null).setPositiveButton(positive,null)
         if(neutral!=null && neutralAction!=null)builder.setNeutralButton(neutral){_,_->neutralAction()}
-        val dlg=builder.show()
+        val dlg=frost.dialog(builder.create())
         dlg.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener{
             if(apply(chosen))dlg.dismiss()
         }
@@ -208,10 +245,11 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
             if(LearningStore.revise(c,r.key,next)){d.dismiss();refresh()}else toast("规则冲突或保存失败；原规则保留")
         }
     }
+    private fun usage(r:LearnedRule)=if(r.kind=="correction")"本地替换 ${LearningStore.hits(c,r.key)} 次" else "仅供 AI 参考，不统计替换次数"
     private fun manage(){
         val rules=LearningStore.rules(c)
         if(rules.isEmpty()){toast("还没有已确认的学习规则");return}
-        val labels=rules.map{r->labelFor(r)+"\n"+(if(r.manual)"人工修订" else "依据 ${r.evidence} 条")+" · 命中 ${LearningStore.hits(c,r.key)} 次"}.toTypedArray()
+        val labels=rules.map{r->labelFor(r)+"\n"+(if(r.manual)"人工修订" else "依据 ${r.evidence} 条")+" · "+usage(r)}.toTypedArray()
         batchDialog("勾选启用的术语",labels,BooleanArray(rules.size){rules[it].enabled},"保存","编辑词条",{editRules()}){checked->
             val selected=rules.mapIndexedNotNull{i,r->if(checked[i])r.key else null}.toSet()
             val keys=rules.map{it.key}.toSet()
@@ -222,7 +260,7 @@ internal class LearningPanel(private val c:Setup,private val root:LinearLayout) 
     private fun editRules(){
         val rules=LearningStore.rules(c)
         if(rules.isEmpty())return
-        val labels=rules.map{r->(if(r.enabled)"已启用 · " else "已停用 · ")+r.title+"\n"+(if(r.manual)"人工修订" else "证据 ${r.evidence} 条")+" · 本地命中 ${LearningStore.hits(c,r.key)} 次"}.toTypedArray()
+        val labels=rules.map{r->(if(r.enabled)"已启用 · " else "已停用 · ")+r.title+"\n"+(if(r.manual)"人工修订" else "证据 ${r.evidence} 条")+" · "+usage(r)}.toTypedArray()
         AlertDialog.Builder(c).setTitle("管理学习成果").setItems(labels){_,i->
             val r=rules[i]
             val actions=if(r.kind=="style")arrayOf(if(r.enabled)"停用" else "启用","删除规则")else arrayOf(if(r.enabled)"停用" else "启用","删除规则","人工修订")

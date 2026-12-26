@@ -191,6 +191,24 @@ class Bubble : AccessibilityService() {
     override fun onCreateInputMethod(): InputMethod =
         if(Build.VERSION.SDK_INT>=33) Hook().also { hook=it } else error("Requires Android 13")
 
+    private val screenEvents=object:android.content.BroadcastReceiver(){
+        override fun onReceive(context:android.content.Context,intent:Intent){
+            if(intent.action==Intent.ACTION_SCREEN_OFF) {
+                hide()
+                clearPinnedCount()
+                clearChineseScope()
+                cancel()
+            } else schedule()
+        }
+    }
+    override fun onCreate(){
+        super.onCreate()
+        registerReceiver(screenEvents,android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_USER_PRESENT)
+        })
+    }
     override fun onServiceConnected() {
         active = java.lang.ref.WeakReference(this)
         wm = getSystemService(WindowManager::class.java)
@@ -260,6 +278,7 @@ class Bubble : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(screenEvents)
         clearPinned()
         EnglishSpeech.stop()
         Setup.prefs(this).unregisterOnSharedPreferenceChangeListener(changes)
@@ -360,7 +379,7 @@ class Bubble : AccessibilityService() {
         h.postDelayed(::schedule, 6600)
     }
 
-    private fun locked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false
+    private fun locked() = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked != false || getSystemService(PowerManager::class.java)?.isInteractive!=true
     private fun dp(n: Int) = Math.round(resources.displayMetrics.density * n)
     private fun ballSize(p: SharedPreferences) = dp(Setup.bubbleDiameter(p))
 
@@ -670,6 +689,7 @@ class Bubble : AccessibilityService() {
             if(pinnedCards.contains(card))params?.let(::positionCopy)
         })
     private fun positionCopy(a:WindowManager.LayoutParams) {
+        if(locked())return
         val manager=wm ?:return
         var top=dp(48)
         pinnedCards.toList().forEach{top+=it.showPinned(manager,top)+dp(8)}

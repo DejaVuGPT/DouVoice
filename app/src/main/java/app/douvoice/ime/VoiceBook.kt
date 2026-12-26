@@ -13,13 +13,14 @@ internal object VoiceBook {
     private const val CREATE = "CREATE TABLE notes(id INTEGER PRIMARY KEY AUTOINCREMENT,stamp INTEGER NOT NULL,body TEXT NOT NULL,raw TEXT NOT NULL,kept INTEGER NOT NULL DEFAULT 0,plan INTEGER NOT NULL DEFAULT 0,done INTEGER NOT NULL DEFAULT 0,priority INTEGER NOT NULL DEFAULT 0,everPinned INTEGER NOT NULL DEFAULT 0,sourceKind INTEGER NOT NULL DEFAULT 0,modelBody TEXT NOT NULL DEFAULT '',learningVersion INTEGER NOT NULL DEFAULT 1,analyzedVersion INTEGER NOT NULL DEFAULT 0)"
     private const val CREATE_LEARNING = "CREATE TABLE IF NOT EXISTS learn_edits(noteId INTEGER PRIMARY KEY,stamp INTEGER NOT NULL,beforeText TEXT NOT NULL,afterText TEXT NOT NULL,rawText TEXT NOT NULL,known INTEGER NOT NULL)"
     private const val PRUNE_LEARNING = "DELETE FROM learn_edits WHERE noteId NOT IN (SELECT id FROM notes) OR noteId IN (SELECT noteId FROM learn_edits ORDER BY stamp DESC,noteId DESC LIMIT -1 OFFSET 120)"
-    private const val TRIM = "DELETE FROM notes WHERE kept=0 AND id IN (SELECT id FROM notes WHERE kept=0 ORDER BY id DESC LIMIT -1 OFFSET 100)"
+    private const val TRIM = "DELETE FROM notes WHERE kept=0 AND id IN (SELECT id FROM notes WHERE kept=0 ORDER BY id DESC LIMIT -1 OFFSET ?)"
+    fun capacity(c:Context)=Setup.prefs(c).getInt("recentCapacity",100).takeIf{it in listOf(100,500,1000)}?:100
     private const val INSERT = "INSERT INTO notes(stamp,body,raw,kept) VALUES(?,?,?,?)"
     private const val PREVIEW = "SELECT id,stamp,substr(body,1,160),kept,plan,done,everPinned FROM notes"
     private const val PLANS = " WHERE plan=1 ORDER BY done,priority DESC,id DESC"
-    private const val OPEN_PLANS = " WHERE plan=1 AND done=0 ORDER BY priority DESC,id DESC LIMIT 10"
+    private const val OPEN_PLANS = " WHERE plan=1 AND done=0 ORDER BY priority DESC,id DESC LIMIT 3"
     private const val PIN = "UPDATE notes SET kept=1,everPinned=1 WHERE id=?"
-    private const val RECENT = " WHERE kept=0 ORDER BY id DESC LIMIT 100"
+    private const val RECENT = " ORDER BY id DESC LIMIT ?"
     private val io = Executors.newSingleThreadExecutor { r -> Thread(r,"VoiceNotes").apply { priority=Thread.MIN_PRIORITY } }
     private val main = Handler(Looper.getMainLooper())
     private var helper:SQLiteOpenHelper?=null
@@ -62,9 +63,51 @@ internal object VoiceBook {
     private fun write(c:Context,after:()->Unit={},failed:()->Unit={},trim:Boolean=false,block:(SQLiteDatabase)->Unit) {
         run(c,{ d ->
             d.beginTransaction()
-            try { block(d); if(trim) d.execSQL(TRIM); d.execSQL(PRUNE_LEARNING); d.setTransactionSuccessful() }
+            try { block(d); if(trim) d.execSQL(TRIM,arrayOf(capacity(c))); d.execSQL(PRUNE_LEARNING); d.setTransactionSuccessful() }
             finally { d.endTransaction() }
-        },failed) { changed?.invoke(); after() }
+        },failed) { LocalBackup.dirty(c); changed?.invoke(); after() }
+    }
+    private const val ARCHIVE_ROWS="SELECT stamp,body,raw,modelBody,plan,done,priority,everPinned FROM notes WHERE kept=1 ORDER BY id"
+    private const val IMPORT_ROW="INSERT INTO notes(stamp,body,raw,modelBody,plan,done,priority,everPinned,kept,sourceKind) VALUES(?,?,?,?,?,?,?,?,1,3)"
+    private fun words(c:Context):MemoArchive {
+        val p=Setup.prefs(c).all
+        return MemoArchive(emptyList(),p["vocab"] as? String ?: "",
+            TermCorrections.read(p[TermCorrections.PREF] as? String ?: "[]"),
+            LearningRules.read(p[LearningStore.PREF] as? String ?: "[]"))
+    }
+    fun snapshot(c:Context,failed:()->Unit,finish:(MemoArchive)->Unit)=run(c,{d->
+        val list=ArrayList<SavedMemo>()
+        d.rawQuery(ARCHIVE_ROWS,null).use{cur->while(cur.moveToNext())with(cur){
+            list.add(SavedMemo(getLong(0),getString(1),getString(2),getString(3),getInt(4)!=0,getInt(5)!=0,getLong(6),getInt(7)!=0))
+        }}
+        words(c).copy(notes=list)
+    },failed,finish)
+    fun restore(c:Context,archive:MemoArchive,done:(Int,Int)->Unit,failed:()->Unit){
+        val app=c.applicationContext
+        var added=0
+        var terms=0
+        write(app,{done(added,terms)},failed){d->
+            val current=words(app)
+            val merged=archive.mergeWords(current)
+            terms=merged.words-current.words
+            val existing=HashMap<Pair<Long,String>,Int>()
+            d.rawQuery("SELECT stamp,body FROM notes WHERE kept=1",null).use{cur->
+                while(cur.moveToNext()){
+                    val key=cur.getLong(0) to cur.getString(1)
+                    existing[key]=(existing[key]?:0)+1
+                }
+            }
+            for(n in archive.notes){
+                val key=n.time to n.text
+                val count=existing[key]?:0
+                if(count>0){existing[key]=count-1;continue}
+                d.execSQL(IMPORT_ROW,arrayOf<Any>(n.time,n.text,n.raw,n.draft,if(n.plan)1 else 0,if(n.done)1 else 0,n.priority,if(n.pinned)1 else 0))
+                added++
+            }
+            if(terms>0)check(Setup.prefs(app).edit().putString("vocab",merged.vocab)
+                .putString(TermCorrections.PREF,TermCorrections.encode(merged.manual))
+                .putString(LearningStore.PREF,LearningRules.encode(merged.learned)).commit())
+        }
     }
     // Only the serial database queue accesses the generated row number.
     class Draft { internal var id=0L }
@@ -81,7 +124,7 @@ internal object VoiceBook {
                     it.executeInsert()
                 }
                 d.execSQL("UPDATE notes SET sourceKind=1 WHERE id=?",arrayOf(id))
-                d.execSQL(TRIM);d.execSQL(PRUNE_LEARNING)
+                d.execSQL(TRIM,arrayOf(capacity(c)));d.execSQL(PRUNE_LEARNING)
                 d.setTransactionSuccessful()
                 id
             } finally { d.endTransaction() }
@@ -105,7 +148,7 @@ internal object VoiceBook {
                             stmt.bindString(3,if(value==raw)"" else raw);stmt.bindLong(4,0);stmt.executeInsert()
                         }
                         d.execSQL("UPDATE notes SET sourceKind=?,modelBody=? WHERE id=?",arrayOf<Any>(if(r.fill)2 else 4,if(r.fill)value else "",id))
-                        d.execSQL(TRIM);d.execSQL(PRUNE_LEARNING)
+                        d.execSQL(TRIM,arrayOf(capacity(c)));d.execSQL(PRUNE_LEARNING)
                         d.setTransactionSuccessful()
                         id
                     } finally { d.endTransaction() }
@@ -131,12 +174,12 @@ internal object VoiceBook {
         if(draft!=null) write(c){it.execSQL("DELETE FROM notes WHERE id=? AND kept=0 AND raw=''",arrayOf(draft.id))}
     }
     data class EditLearning(val expectedBody:String,val actualBefore:String)
-    fun save(c:Context,id:Long?,text:String,failed:()->Unit,learning:EditLearning?=null,after:(Boolean)->Unit) {
+    fun save(c:Context,id:Long?,text:String,failed:()->Unit,learning:EditLearning?=null,memoOriginal:String="",after:(Boolean)->Unit) {
         var saved=false
         write(c,{after(saved)},failed) { d ->
             if(id==null) {
                 d.compileStatement(INSERT).use { stmt ->
-                    stmt.bindLong(1,System.currentTimeMillis());stmt.bindString(2,text);stmt.bindString(3,"");stmt.bindLong(4,1)
+                    stmt.bindLong(1,System.currentTimeMillis());stmt.bindString(2,text);stmt.bindString(3,if(memoOriginal==text)"" else memoOriginal);stmt.bindLong(4,1)
                     val row=stmt.executeInsert();saved=row>0
                     if(saved)d.execSQL("UPDATE notes SET sourceKind=3 WHERE id=?",arrayOf(row))
                 }
@@ -171,9 +214,24 @@ internal object VoiceBook {
         }
     }
     private const val PENDING_EDITS = "SELECT e.noteId,e.beforeText,e.afterText,e.rawText,e.known,n.learningVersion FROM learn_edits e JOIN notes n ON n.id=e.noteId WHERE n.learningVersion!=n.analyzedVersion ORDER BY e.stamp DESC,e.noteId DESC"
-    private const val PENDING_TERMS = "SELECT id,body,raw,learningVersion FROM notes WHERE sourceKind NOT IN (1,3) AND learningVersion!=analyzedVersion AND id NOT IN (SELECT noteId FROM learn_edits) ORDER BY id DESC"
+    private const val PENDING_TERMS = "SELECT id,CASE WHEN raw<>'' THEN raw ELSE body END,raw,learningVersion FROM notes WHERE sourceKind NOT IN (1,3) AND learningVersion!=analyzedVersion AND id NOT IN (SELECT noteId FROM learn_edits) ORDER BY id DESC"
     private const val MARK_ANALYZED = "UPDATE notes SET analyzedVersion=? WHERE id=? AND learningVersion=?"
     private const val COUNT_ANALYZED = "SELECT count(*) FROM notes WHERE analyzedVersion>0 AND learningVersion=analyzedVersion"
+    // Ignore unfinished, manual and unknown-origin records in retrospective lookup.
+    private const val MEMORY = "SELECT id,stamp,CASE WHEN raw<>'' THEN raw ELSE body END FROM notes WHERE sourceKind IN (2,4) AND stamp>=? ORDER BY id DESC LIMIT 1000"
+    fun learningMemory(c:Context,show:(LearningMemory)->Unit)=run(c,{d->
+        val now=System.currentTimeMillis()
+        val lines=ArrayList<MemoryLine>()
+        d.rawQuery(MEMORY,arrayOf((now-LearningMemory.WINDOW).toString())).use{cur->
+            while(cur.moveToNext()){
+                val raw=cur.getString(2)
+                if(!LearningRules.safeText(raw))continue
+                val text=raw.take(180).trimEnd{it.isHighSurrogate()}
+                if(!LearningRules.everyday(text))lines.add(MemoryLine(cur.getLong(0),cur.getLong(1),text))
+            }
+        }
+        LearningMemory(lines,now)
+    }){show(it)}
     data class LearningBatch(val inputs:List<LearningInput>,val pending:Int,val analyzed:Int)
     /** Only current, unprocessed revisions; prioritize human edits. No audio is read. */
     fun learning(c:Context,show:(LearningBatch)->Unit)=run(c,{d->
@@ -227,6 +285,19 @@ internal object VoiceBook {
             }
         }
     }
+    fun deleteSelected(c:Context,ids:Set<Long>,done:()->Unit,failed:()->Unit) {
+        write(c,after={
+            ids.forEach { Bubble.instance?.removePinnedRow(it) }
+            done()
+        },failed=failed){db->
+            db.compileStatement(Action.DELETE.sql).use { statement->
+                ids.forEach { id->
+                    statement.bindLong(1,id)
+                    statement.executeUpdateDelete()
+                }
+            }
+        }
+    }
     fun action(c:Context,id:Long,a:Action)=write(c,after={if(a==Action.DELETE)Bubble.instance?.removePinnedRow(id)},trim=a==Action.UNKEEP){it.execSQL(a.sql,arrayOf(id))}
     private fun SQLiteDatabase.notes(sql:String,vararg args:String):List<Note> = rawQuery(sql,args).use { cursor ->
         val rows=ArrayList<Note>()
@@ -248,7 +319,7 @@ internal object VoiceBook {
             mode==1->d.notes(PREVIEW+PLANS+" LIMIT ?",limit.toString())
             mode==2->d.notes(PREVIEW+" WHERE kept=1 ORDER BY id DESC LIMIT ?",limit.toString())
             mode==3->d.notes(PREVIEW+" ORDER BY id DESC LIMIT ?",limit.toString())
-            else->d.notes(PREVIEW+RECENT)
+            else->d.notes(PREVIEW+RECENT,limit.toString())
         }
         plans to rows
     }) { if(it!=null)show(it) }

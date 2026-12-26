@@ -13,6 +13,12 @@
 5. 由語音記錄生成工作計畫和備忘錄
 6. 雙擊截圖與離線 OCR 取字（Plus 版）
 
+## [0.1.83](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.83)
+
+新增語音備忘、錄音入口、多選刪除、分享及本機備份。術語學習只傳送選取的片段。批次刪除會立即移除關聯待辦。
+
+[APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83.apk) · [Plus APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83-Plus.apk)
+
 ## [0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.71)
 
 首頁標題右側、搜尋按鈕左側新增可點擊的「開源開發者 @DejaVuGPT」署名，開啟 X 主頁；保留原有功能與覆蓋更新。

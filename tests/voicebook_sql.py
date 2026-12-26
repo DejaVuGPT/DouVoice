@@ -11,9 +11,9 @@ def init(db):
 def add(i,keep=0):
  with db:
   db.execute(sql['INSERT'],(i,'语音测评内容'*50+str(i),'原始口述'*50,keep))
-  db.execute(sql['TRIM'])
+  db.execute(sql['TRIM'],(100,))
 def home():
- return [db.execute(sql['PREVIEW']+end).fetchall() for end in (sql['OPEN_PLANS'],sql['RECENT'])]
+ return [db.execute(sql['PREVIEW']+end,(100,) if end==sql['RECENT'] else ()).fetchall() for end in (sql['OPEN_PLANS'],sql['RECENT'])]
 def measurement(label,f,n=200):
  samples=[]
  for i in range(n):
@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as path:
   db.execute(sql['REMOVE'],(13,))
  for i in range(110,225):add(i)
  a,b=home()
- assert len(a)==6 and a[0][0]==19 and len(b)==100 and b[0][1]==224 and len(b[0][2])==160
+ assert len(a)==3 and a[0][0]==19 and len(b)==100 and b[0][1]==224 and len(b[0][2])==160
  assert db.execute('select count(*) from notes where kept=1').fetchone()[0]==10
  assert db.execute('select body,raw from notes where id=11').fetchone()==('编辑后','原始口述'*50)
  assert db.execute('select plan,kept from notes where id=13').fetchone()==(0,1)
@@ -54,7 +54,7 @@ db=sqlite3.connect(':memory:'); init(db)
 def start():
  with db:
   cur=db.execute(sql['INSERT'],(1,'口述原文','',0))
-  db.execute(sql['TRIM'])
+  db.execute(sql['TRIM'],(100,))
   return cur.lastrowid
 def finish(i):
  return db.execute(sql['FINALIZE'],('整理结果',i,'整理结果')).rowcount
@@ -68,7 +68,7 @@ k=start();db.execute(sql['DELETE'],(k,));assert finish(k)==0 and read(k)==None
 for n in range(100):add(n)
 assert db.execute(edit,('不能假装保存成功',i)).rowcount==0
 add(1000,1)
-assert len(home()[1])==100 and all(x[3]==0 for x in home()[1])
+assert len(home()[1])==100 and home()[1][0][3]==1 and home()[1][0][1]==1000
 for x in (j,home()[1][0][0]):db.execute(sql['PLAN'],(x,))
 db.execute(sql['TOP'],(j,));assert home()[0][0][0]==j
 db.execute(sql['UNKEEP'],(j,));assert home()[0][0][0]==j
@@ -89,15 +89,17 @@ db.execute(sql['UNKEEP'],(old[0],))
 assert db.execute('select kept,everPinned from notes where id=?',(old[0],)).fetchone()==(1,1)
 for i in range(150):
  db.execute(sql['INSERT'],(i,'记录','',0))
- db.execute(sql['TRIM'])
+ db.execute(sql['TRIM'],(100,))
 assert db.execute('select body,raw from notes where id=?',(old[0],)).fetchone()==('待置顶正文','原话')
-assert len(db.execute(sql['PREVIEW']+sql['RECENT']).fetchall())==100
+assert len(db.execute(sql['PREVIEW']+sql['RECENT'],(100,)).fetchall())==100
+recent=lambda n: db.execute(sql['PREVIEW']+sql['RECENT'],(n,)).fetchall()
+assert recent(21)[:10]==recent(10) and len(recent(101))==101
 for row in db.execute('select id from notes where kept=0 limit 14').fetchall():db.execute(sql['PLAN'],row)
-assert len(db.execute(sql['PREVIEW']+sql['OPEN_PLANS']).fetchall())==10
+assert len(db.execute(sql['PREVIEW']+sql['OPEN_PLANS']).fetchall())==3
 db.execute(sql['DELETE'],(old[0],))
 assert db.execute('select count(*) from notes where id=?',(old[0],)).fetchone()[0]==0
 db.close()
-print('PASS migration v1 -> v2, idempotent pin, permanent history marker, 10 incomplete plans, manual deletion')
+print('PASS migration v1 -> v2, idempotent pin, permanent history marker, 3 visible incomplete plans, manual deletion')
 
 # 0.1.67 migration and independent learning corpus: the previous fields and records survive.
 db=sqlite3.connect(':memory:')
@@ -149,3 +151,21 @@ db.execute('update notes set analyzedVersion=0')
 assert len(db.execute(sql['PENDING_TERMS']).fetchall())==45
 assert db.execute('select count(*) from notes').fetchone()[0]==45
 print('PASS v3->v4 revision migration, incremental 20-item batches, new correction, stale response and clear preserve history')
+for cap in (100,500,1000):
+ db=sqlite3.connect(':memory:');init(db)
+ db.executemany(sql['INSERT'],((i,"记录","",int(i==0)) for i in range(1010)))
+ db.execute(sql['TRIM'],(cap,))
+ assert db.execute("select count(*),sum(kept) from notes").fetchone()==(cap+1,1)
+ db.close()
+print('PASS 100/500/1000 ordinary + kept')
+
+# AI drafts and hand-written memos cannot become retrospective speech evidence.
+db=sqlite3.connect(':memory:');init(db)
+db.execute(sql["CREATE_LEARNING"])
+for kind in range(5):
+ db.execute("INSERT INTO notes(stamp,body,raw,sourceKind) VALUES(?,?,?,?)",(500,'润色结果','原始口述',kind))
+assert [x[2] for x in db.execute(sql['MEMORY'],(100,))]==['原始口述']*2
+assert not db.execute(sql['MEMORY'],(501,)).fetchall()
+assert all(x[1]=='原始口述' for x in db.execute(sql['PENDING_TERMS']))
+print('PASS raw-only learning and memory source isolation')
+db.close()

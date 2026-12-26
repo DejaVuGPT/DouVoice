@@ -38,7 +38,7 @@ class BubbleCapture : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) {
-            Bubble.instance?.aborted(intent.getIntExtra("token", -1))
+            if(!intent.getBooleanExtra("voiceMemo",false))Bubble.instance?.aborted(intent.getIntExtra("token", -1))
             finish()
             return
         }
@@ -64,6 +64,7 @@ class BubbleCapture : Activity() {
 internal class CaptureCard(base: android.content.Context, private val intent: Intent) :
     ContextThemeWrapper(base, android.R.style.Theme_Material_Light_Dialog_NoActionBar) {
     private val host = base as? BubbleCapture
+    private val memo = host!=null && intent.getBooleanExtra("voiceMemo",false)
     private val service = base as? Bubble
     private val overlay = service?.let { android.app.Dialog(this, android.R.style.Theme_Material_Light_Dialog_NoActionBar) }
     private val window: Window get() = host?.window ?: requireNotNull(overlay?.window)
@@ -129,17 +130,21 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         task = intent.getLongExtra("task", 0)
         token = intent.getIntExtra("token", -1)
         timing = RunTiming(this, task, true, intent.getLongExtra("startedAt", RunTiming.now()))
+        timing.memo=memo
         val bubble = Bubble.instance
-        if (bubble == null || !bubble.matches(token)) {
+        if (!memo && (bubble == null || !bubble.matches(token))) {
             finish()
             return
         }
-        bubble.captureStarted(token)
+        if(!memo) bubble?.captureStarted(token)
 
         val w = window
         if (overlay != null) w.setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        w.addFlags(CapturePolicy.FLAGS)
+        if(memo) {
+            w.addFlags(WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            w.setDimAmount(.18f)
+        } else w.addFlags(CapturePolicy.FLAGS)
         w.setBackgroundDrawableResource(android.R.color.transparent)
         w.setSoftInputMode(CapturePolicy.SOFT_INPUT)
         w.setGravity(Gravity.TOP or Gravity.LEFT)
@@ -153,6 +158,10 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             y = maxOf(0, intent.getIntExtra("y", dp(100)))
         }
 
+        if(memo) {
+            w.setGravity(Gravity.CENTER)
+            w.attributes=w.attributes.apply { this.x=0; y=0 }
+        }
         val controls = LinearLayout(this).apply {
             background = GradientDrawable().apply {
                 setColor(0xF2102933.toInt())
@@ -162,7 +171,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             gravity = Gravity.CENTER_VERTICAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
         }
-        stop = action("✓", "结束并填入", 0xFF89EDC9.toInt()).apply {
+        stop = action("✓", if(memo)"结束并预览" else "结束并填入", 0xFF89EDC9.toInt()).apply {
             setTextColor(0xFF103731.toInt())
             isEnabled = false
             alpha = .55f
@@ -287,6 +296,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
             contentDescription = description
+            stateListAnimator=null;elevation=0f;clipToOutline=true
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(color)
@@ -297,6 +307,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
 
     fun beginAudio() {
         if (started || isFinishing) return
+        if(memo && !memoUnlocked()){finish();return}
         started = true
         note(CAPTURE, if (overlay != null) OVERLAY_CARD else VISIBLE_CARD, 0)
         // Echo: English mode never starts recording unless AI is on and the LLM is configured.
@@ -362,7 +373,10 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         stop.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         stop.isEnabled = true
     }
+    private fun memoUnlocked() = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked==false &&
+        getSystemService(PowerManager::class.java)?.isInteractive==true
     private fun tick() {
+        if(memo && !memoUnlocked()){finish();return}
         if (closed || !recording || stopping || failed || processing) return
         level(line.progress / 100f)
         h.postDelayed(::tick, 500)
@@ -532,7 +546,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             return
         }
         originalSpeech=text
-        draftRow=VoiceBook.begin(this,text)
+        if(!memo)draftRow=VoiceBook.begin(this,text)
         timing.asr(COMPLETED, 0)
         timing.polish = RunTiming.now()
         recording = false
@@ -546,7 +560,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             finishResult(prefs.process(transcript,app,null,polishCall))
             return
         }
-        val recent = if(english) null else Bubble.instance?.chineseReference(token)
+        val recent = if(english || memo) null else Bubble.instance?.chineseReference(token)
         step = if(english) TRANSLATE else POLISH
         phase(if(english) "翻译中" else "AI 润色中")
         val start = RunTiming.now()
@@ -562,6 +576,20 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         if (::polishCall.isInitialized) polishCall.cancel()
         polishWorker?.interrupt()
         polishWorker = null
+        if(memo){
+            if(memoUnlocked()){
+                val text=if(result.fill && result.text.isNotBlank())result.text else originalSpeech
+                if(enabled && result.why !in listOf(POLISH_APPLIED,POLISH_UNCHANGED,VoiceJournal.Reason.SHORT_REPLY))
+                    Toast.makeText(this,result.status,Toast.LENGTH_SHORT).show()
+                val preview=if(enabled)text else SpeechPunctuation.forInput(text,false)
+                host?.setResult(Activity.RESULT_OK,Intent().putExtra("memoText",preview).putExtra("memoOriginal",originalSpeech))
+            }
+            timing.stage(result.step(),result.why,result.code,timing.polish)
+            timing.finish(result.why)
+            closed=true
+            finish()
+            return
+        }
         if(result.translate && result.fill) {
             timing.translatedFrom=originalSpeech
             if(Translate.shouldRead(prefs.getBoolean(Translate.READ,true),result.translate,result.fill))
@@ -628,7 +656,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         }
     }
     private fun note(stage: VoiceJournal.Step, why: VoiceJournal.Reason, code: Int) =
-        VoiceJournal.add(this, task, true, stage, why, code)
+        VoiceJournal.add(this, task, true, stage, why, code,memo=memo)
 
     private fun fail(s: String, stage: VoiceJournal.Step, why: VoiceJournal.Reason, code: Int, panel: String? = null) {
         if (closed || failed || isFinishing) return
@@ -643,7 +671,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
             .setPositiveButton("关闭") { _, _ -> finish() }
             .setNegativeButton("设置") { _, _ ->
                 val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
-                startActivity(Intent(this, Setup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("panel", if (mic) "check" else panel ?: "api"))
+                startActivity(Intent(this, Setup::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("panel", if (mic) "check" else panel ?: if(memo)"asr" else "api"))
                 finish()
             }.setOnCancelListener { finish() }.create()
         errorDialog = error
@@ -659,10 +687,10 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         return try {
             d.window?.apply {
                 if (overlay != null) setType(WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY)
-                addFlags(CapturePolicy.FLAGS)
+                if(!memo)addFlags(CapturePolicy.FLAGS)
                 setSoftInputMode(CapturePolicy.SOFT_INPUT)
             }
-            d.show()
+            if(memo) Frost(this).dialog(d) else d.show()
             true
         } catch (_: RuntimeException) {
             finish()
@@ -687,7 +715,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         disposed = true
         if (!closed && !failed && !delivered && !transferred && ::timing.isInitialized) {
             note(step, INTERRUPTED,0)
-            if(recording || stopping) {
+            if(!memo && (recording || stopping)) {
                 val session=pending
                 pending=null
                 session?.preserveAndClose(java.io.File(filesDir,"recordings"))
@@ -713,7 +741,7 @@ internal class CaptureCard(base: android.content.Context, private val intent: In
         if (delivered) dispatchPending()
         if (!delivered && !transferred && ::timing.isInitialized) {
             timing.finish(INTERRUPTED)
-            Bubble.instance?.aborted(token)
+            if(!memo)Bubble.instance?.aborted(token)
         }
 
     }

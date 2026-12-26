@@ -37,6 +37,7 @@ class LocalRecordLibrary : Activity() {
             savedName(file.name) && file.isFile && !Files.isSymbolicLink(file.toPath())
     }
 
+    private val frost by lazy { Frost(this) }
     private var files = emptyArray<File>()
     private var player: MediaPlayer? = null
     private var current: String? = null
@@ -65,8 +66,7 @@ class LocalRecordLibrary : Activity() {
         text = label
         isAllCaps = false
         setTextColor(GREEN)
-        textSize = 14f
-        minHeight = dp(48)
+        frost.style(this,label=="播放" || label=="停止",label=="删除")
         setOnClickListener { action() }
     }
 
@@ -74,7 +74,7 @@ class LocalRecordLibrary : Activity() {
         super.onCreate(state)
         pendingExport = state?.getString("pendingExport")
         val root = vertical()
-        root.setBackgroundColor(Palette.BACKGROUND)
+        root.background=frost.backdrop()
         root.setPadding(dp(16), dp(8), dp(16), dp(8))
         root.setOnApplyWindowInsetsListener { view, insets ->
             if (Build.VERSION.SDK_INT >= 30) {
@@ -84,20 +84,28 @@ class LocalRecordLibrary : Activity() {
             insets
         }
         if (Build.VERSION.SDK_INT < 30) root.fitsSystemWindows = true
-        root.addView(button("返回", ::finish), LinearLayout.LayoutParams(-2, -2))
-        root.addView(text("本地录音", 25, INK).apply {
-            setTypeface(null, Typeface.BOLD)
-            isAccessibilityHeading = true
+        root.addView(LinearLayout(this).apply{
+            gravity=Gravity.CENTER_VERTICAL
+            addView(button("‹",::finish).apply{
+                textSize=28f;contentDescription="返回";background=frost.press(frost.surface(24))
+            },LinearLayout.LayoutParams(dp(48),dp(48)))
+            addView(this@LocalRecordLibrary.text("本地录音",24,INK).apply{
+                setTypeface(null,Typeface.BOLD);isAccessibilityHeading=true;setPadding(dp(12),0,0,0)
+            })
         })
-        root.addView(text("只显示已保存的录音，不会自动上传或转写。", 14, MUTED).apply {
-            setPadding(0, dp(4), 0, dp(8))
+        root.addView(button("开始录音"){
+            startActivity(Intent(this,LocalRecordActivity::class.java).putExtra("fromLibrary",true))
+        },LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(16)})
+        root.addView(text("录音只保存在本机，不会自动上传或转写。",14,MUTED).apply{
+            setPadding(dp(4),dp(16),dp(4),dp(12))
         })
         notice = text("", 14, MUTED).apply {
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
-            setPadding(0, dp(3), 0, dp(7))
+            background=frost.surface();setPadding(dp(18),dp(20),dp(18),dp(20));setLineSpacing(dp(5).toFloat(),1f);gravity=Gravity.CENTER;setTextColor(INK);textSize=16f
         }
-        root.addView(notice)
+        root.addView(notice,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=dp(12)})
         val list = ListView(this).apply {
+            frost.cardList(this)
             divider = null
             dividerHeight = dp(8)
             setItemsCanFocus(true)
@@ -119,7 +127,9 @@ class LocalRecordLibrary : Activity() {
     private fun reload() {
         files = folder().listFiles { file -> savedFile(file) } ?: emptyArray()
         files.sortByDescending { it.name }
-        notice.text = if (files.isEmpty()) "还没有录音。长按悬浮球 2 秒后右滑录音，结束后点「保存到手机」。"
+        notice.setCompoundDrawablesWithIntrinsicBounds(0,if(files.isEmpty()) R.drawable.memo_wave else 0,0,0)
+        notice.compoundDrawablePadding=dp(10)
+        notice.text = if (files.isEmpty()) "还没有本地录音\n\n点上方「开始录音」。\n结束后点「保存到手机」。"
             else "${files.size} 条录音 · 可导出音频到系统文件"
         adapter.notifyDataSetChanged()
     }
@@ -128,9 +138,11 @@ class LocalRecordLibrary : Activity() {
         val name = file.name
         val time = title(name) + if(name.endsWith("-interrupted.wav")) " · 录音中断" else ""
         val card = vertical()
-        card.background = GradientDrawable().apply { setColor(Palette.SURFACE); cornerRadius = dp(Palette.RADIUS_CARD).toFloat() }
-        card.setPadding(dp(12), dp(9), dp(12), dp(3))
+        card.background = frost.surface()
+        card.clipToOutline=true
+        card.setPadding(dp(14), dp(16), dp(14), dp(14))
         card.addView(text(time, 17, INK).apply { setTypeface(null, Typeface.BOLD) })
+        card.addView(text(name.substringAfterLast(".").uppercase()+"   ·   "+android.text.format.Formatter.formatFileSize(this,file.length()),13,MUTED).apply{setPadding(0,dp(4),0,dp(12))})
         val actions = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         card.addView(actions)
         val playback = if (name != current) "播放" else if (preparing) "取消播放" else "停止"
@@ -148,7 +160,7 @@ class LocalRecordLibrary : Activity() {
     }
     private fun addAction(row: LinearLayout, title: String, time: String, action: () -> Unit) {
         val item = button(title, action).apply { contentDescription = "$title，$time 的录音" }
-        row.addView(item, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(item, LinearLayout.LayoutParams(0, -2, 1f).apply{if(row.childCount>0)marginStart=dp(6)})
     }
     private fun confirmReplay(name:String) {
         if(replayWorker!=null) {toast("已有转写任务");return}

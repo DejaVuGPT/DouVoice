@@ -2,8 +2,13 @@ package app.douvoice.ime;
 public class Home66Smoke {
  static void check(boolean x){if(!x)throw new AssertionError();}
  public static void main(String[]args){
-  check(HomePages.count(0)==1 && HomePages.count(10)==1 && HomePages.count(11)==2 && HomePages.count(100)==10);
-  check(HomePages.clamp(9,1)==0 && HomePages.clamp(-1,30)==0 && HomePages.clamp(2,30)==2);
-  System.out.println("PASS ten-record pages, empty and shrinking collection bounds");
+  RecentWindow w=new RecentWindow();
+  check(w.getLimit()==10 && w.footer(0)==null && w.footer(10)==null);
+  RecentWindow.More more=w.footer(11);
+  check(w.append(more) && !w.append(more) && w.getLimit()==20);
+  check(w.footer(19)==null && w.append(w.footer(21)) && w.getLimit()==30);
+  w.reset();
+  check(w.getLimit()==10);
+  System.out.println("PASS incremental loading and duplicate tap handling");
  }
 }

@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 /** One dictation, from opening the entry point to fill confirmation or termination. */
 class RunTiming(c: Context, @JvmField val id: Long, @JvmField val bubble: Boolean, @JvmField val start: Long) {
+    internal var memo=false
     var translatedFrom:String? = null
     internal var draft:VoiceBook.Draft?=null
     @JvmField val context: Context = c.applicationContext
@@ -27,15 +28,15 @@ class RunTiming(c: Context, @JvmField val id: Long, @JvmField val bubble: Boolea
     }
 
     fun retry(transcription: Boolean, elapsed: Long) {
-        if (!ended.get()) VoiceJournal.add(context, id, bubble, RETRY, if (transcription) RETRY_ASR else RETRY_POLISH, 0, elapsed)
+        if (!ended.get()) VoiceJournal.add(context, id, bubble, RETRY, if (transcription) RETRY_ASR else RETRY_POLISH, 0, elapsed,memo)
     }
 
     fun stage(step: VoiceJournal.Step, reason: VoiceJournal.Reason, code: Int, at: Long) {
-        if (!ended.get()) VoiceJournal.add(context, id, bubble, step, reason, code, if (at < 0) -1 else maxOf(0, now() - at))
+        if (!ended.get()) VoiceJournal.add(context, id, bubble, step, reason, code, if (at < 0) -1 else maxOf(0, now() - at),memo)
     }
 
     fun finish(reason: VoiceJournal.Reason) {
-        if (ended.compareAndSet(false, true)) VoiceJournal.add(context, id, bubble, TOTAL, reason, 0, maxOf(0, now() - start))
+        if (ended.compareAndSet(false, true)) VoiceJournal.add(context, id, bubble, TOTAL, reason, 0, maxOf(0, now() - start),memo)
     }
 
     companion object {

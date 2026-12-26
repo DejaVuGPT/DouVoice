@@ -45,6 +45,7 @@ class LocalRecordActivity : Activity() {
     private var launchId = -1
     private var resumed = false
     private var waitingForMic = false
+    private val fromLibrary by lazy { intent.getBooleanExtra("fromLibrary",false) }
     private var startedBubble = false
     private var startScheduled = false
     private lateinit var stateText: TextView
@@ -65,7 +66,7 @@ class LocalRecordActivity : Activity() {
     override fun onCreate(saved: Bundle?) {
         super.onCreate(saved)
         launchId = intent.getIntExtra("recordLaunchId", -1)
-        if (saved != null || Bubble.instance == null) { finish(); return }
+        if (saved != null || (!fromLibrary && Bubble.instance == null)) { finish(); return }
         val w = window
         w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         w.setBackgroundDrawableResource(android.R.color.transparent)
@@ -87,9 +88,9 @@ class LocalRecordActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(9), dp(5), dp(9), dp(5))
             background = GradientDrawable().apply {
-                setColor(0xFF152A35.toInt())
-                cornerRadius = dp(18).toFloat()
-                setStroke(dp(1), 0xFF3A626A.toInt())
+                orientation=GradientDrawable.Orientation.TL_BR;colors=intArrayOf(0xf4164044.toInt(),0xf6122936.toInt())
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x668FF1CE)
             }
         }
         val headline = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -129,14 +130,15 @@ class LocalRecordActivity : Activity() {
         text = label; setAllCaps(false); textSize = 14f; setTextColor(fgColor)
         setPadding(dp(3), 0, dp(3), 0)
         minimumHeight = 0
-        background = GradientDrawable().apply { setColor(bgColor); cornerRadius = dp(13).toFloat() }
+        stateListAnimator=null;elevation=0f;clipToOutline=true
+        background = Frost(this@LocalRecordActivity).press(GradientDrawable().apply { setColor(bgColor); cornerRadius = dp(20).toFloat() })
     }
 
     override fun onResume() {
         super.onResume()
         resumed = true
         if (isFinishing || state != State.READY) return
-        if (!startedBubble) {
+        if (!fromLibrary && !startedBubble) {
             if (Bubble.instance?.localRecordingStarted(launchId) != true) { discard(false); return }
             startedBubble = true
         }
@@ -316,7 +318,7 @@ class LocalRecordActivity : Activity() {
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
         discard(true)
-        Bubble.instance?.localRecordingFinished(launchId)
+        if (!fromLibrary) Bubble.instance?.localRecordingFinished(launchId)
         super.onDestroy()
     }
 }

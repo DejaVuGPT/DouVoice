@@ -12,6 +12,7 @@ public final class JournalSmoke {
   check(EchoPolish.run("内容很长一点。",false,false,null,null,s,new PolishCall(null),(b,c)->"x").why==VoiceJournal.Reason.POLISH_OFF);
   PolishResult failed=EchoPolish.run("内容很长一点。",true,true,null,null,s,new PolishCall(null),(b,c)->{throw new Net.HttpError(401);});
   check(failed.code==401&&failed.why==VoiceJournal.Reason.AUTH&&!failed.fill&&failed.recovery.equals("内容很长一点。"));
+  check(VoiceJournal.report("0\t31\t语音备忘\tTRANSCRIBE\tCOMPLETED\t0\t125","0.1.78").contains("语音备忘 | 转写"));
   String timed=VoiceJournal.report("0\t31\t悬浮球\tRETRY\tRETRY_ASR\t0\t125\n"
     +"0\t31\t悬浮球\tTRANSCRIBE\tCOMPLETED\t0\t226\n"
     +"0\t31\t悬浮球\tPOLISH\tTIMEOUT\t0\t315\n"

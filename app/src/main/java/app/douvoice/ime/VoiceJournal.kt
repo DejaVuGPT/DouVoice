@@ -54,11 +54,11 @@ object VoiceJournal {
     }
 
     @JvmStatic @JvmOverloads
-    fun add(c: Context, id: Long, bubble: Boolean, step: Step, reason: Reason?, n: Int, elapsed: Long = -1) =
+    fun add(c: Context, id: Long, bubble: Boolean, step: Step, reason: Reason?, n: Int, elapsed: Long = -1, memo:Boolean=false) =
         synchronized(VoiceJournal::class.java) {
             if (id <= 0 || reason == null) return@synchronized
             val p = prefs(c)
-            val entry=when(step){Step.STORAGE,Step.SPEECH->"本机";else->if(bubble)"悬浮球" else "键盘"}
+            val entry=when(step){Step.STORAGE,Step.SPEECH->"本机";else->if(memo)"语音备忘" else if(bubble)"悬浮球" else "键盘"}
             val row = "${System.currentTimeMillis()}\t$id\t$entry\t${step.name}\t${reason.name}\t${code(n)}" +
                 (if (elapsed < 0) "" else "\t$elapsed")
             p.edit().putString("events", append(row, p.getString("events", "").orEmpty())).apply()
@@ -152,7 +152,7 @@ object VoiceJournal {
                 val n = code(cols[5].toInt())
                 val elapsed=if(cols.size==7)maxOf(0L,cols[6].toLong()) else null
                 append(format.format(Date(stamp))).append(" | ").append(task).append(" | ")
-                    .append(when(cols[2]){"悬浮球"->"悬浮球";"本机"->"本机";else->"键盘"}).append(" | ")
+                    .append(when(cols[2]){"语音备忘"->"语音备忘";"悬浮球"->"悬浮球";"本机"->"本机";else->"键盘"}).append(" | ")
                     .append(label(step)).append(" | ").append(label(step, reason))
                 if (elapsed!=null) append(" | ").append(if (n == 0) "–" else n).append(" | ")
                     .append(elapsed).append(" ms")

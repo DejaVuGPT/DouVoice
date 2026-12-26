@@ -13,6 +13,12 @@
 5. Work plans and memos from voice records
 6. Double-tap for screenshot and offline OCR (Plus)
 
+## [0.1.83](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.83)
+
+Voice memos, local recording, bulk deletion, sharing and local backups. Term learning sends only selected snippets. Bulk deletion also removes linked tasks immediately.
+
+[APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83.apk) · [Plus APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83-Plus.apk)
+
 ## [0.1.71](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.71)
 
 Added the clickable open-source developer credit @DejaVuGPT to the home header, between the title and search. Existing controls and features remain unchanged; install over the previous community version.
