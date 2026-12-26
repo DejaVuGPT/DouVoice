@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [繁體中文](docs/README.zh-TW.md) | [English](docs/README.en.md) | [Español](docs/README.es.md) | [Tiếng Việt](docs/README.vi.md)
 
-豆豆语音是一款 Android AI 语音输入法。点一下悬浮球，说完点 ✓，文字会填进原输入框。你可以接着用原来的键盘修改，豆豆不会自动发送。
+豆豆语音是一款主打快捷输入的 **Android 语音输入法**。回复微信、写邮件时，点一下悬浮球，说完点 ✓，文字就填进当前输入框。无需切换应用，想改几个字可以直接用原来的键盘，确认后再自己发送。
 
 ## 最新版 0.1.83
 
@@ -10,7 +10,7 @@
 
 | 下载 | 适用场景 |
 |---|---|
-| [标准版 APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83.apk) | 日常听写、备忘、翻译、录音和术语学习 |
+| [标准版 APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83.apk) | 快捷语音输入、备忘、翻译、录音和术语学习 |
 | [Plus APK](https://github.com/DejaVuGPT/DouVoice/releases/download/v0.1.83/DouVoice-0.1.83-Plus.apk) | 包含标准版功能，另有双击截屏与离线 OCR 取字 |
 
 [发布页与校验文件](https://github.com/DejaVuGPT/DouVoice/releases/tag/v0.1.83) · [本次发布](docs/RELEASE-0.1.83.md) · [逐版更新](CHANGELOG.md) · [功能场景与优化计划](docs/FEATURES-0.1.83.md)
@@ -19,6 +19,7 @@
 
 ### 从 0.1.71 升级后，常用入口在哪里？
 
+- **语音输入**　在微信、邮件等应用中点进输入框，点悬浮球开口说，说完点 ✓ 填入文字。
 - **记想法**　「语音备忘」保存文字，「录音」保留声音。键盘输入在「记录 → ＋」。
 - **整理记录**　「加载更多」每次追加 10 条。单条删除需确认，**多选删除立即生效，关联待办也会删除**。点待办正文直接编辑。
 - **分享**　点记录右上角「••• → 分享」，可选微信、X、Threads、Instagram 图卡或系统分享。
